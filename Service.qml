@@ -17,6 +17,12 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property string currentThemeGeneration: stateHome + "/omarchy/current/theme.generation"
+
+  readonly property bool wallpaperEnabled: viewSettings.backgroundMode !== "solid"
+  readonly property string wallpaperUrl: wallpaperEnabled && backgroundPath
+    ? Util.fileUrl(backgroundPath) + "?v=" + backgroundVersion
+    : ""
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -30,7 +36,9 @@ Item {
   property string failureMessage: ""
   property int failedAttempts: 0
   property string backgroundPath: ""
+  property string backgroundSignature: ""
   property int backgroundVersion: 0
+  property int backgroundSettleBudget: 0
   property string lastEvent: "init"
   property string lastEventAt: ""
   property bool strandedLock: false
@@ -45,8 +53,16 @@ Item {
   function refreshViewSettings() {
     var entry = {}
     var pluginId = manifest && manifest.id ? String(manifest.id) : "dumidu.orbital-lock"
+    var plugins = []
     var config = shell && shell.shellConfig ? shell.shellConfig : null
-    var plugins = config && Array.isArray(config.plugins) ? config.plugins : []
+    if (config && Array.isArray(config.plugins)) {
+      plugins = config.plugins
+    } else {
+      try {
+        var parsed = JSON.parse(pluginConfigFile.text() || "{}")
+        if (parsed && Array.isArray(parsed.plugins)) plugins = parsed.plugins
+      } catch (e) {}
+    }
 
     for (var i = 0; i < plugins.length; i++) {
       if (plugins[i] && String(plugins[i].id || "") === pluginId) {
@@ -133,6 +149,16 @@ Item {
 
   function refreshBackground() {
     if (!readlinkProc.running) readlinkProc.running = true
+  }
+
+  // A theme swap retargets the background link before it has finished writing
+  // the new theme's files. One read can catch an intermediate path that is
+  // already gone by the time it is decoded, leaving the preloader cold. Ask
+  // again a few times so the final path is the one that sticks.
+  function settleBackground() {
+    backgroundSettleBudget = 6
+    refreshBackground()
+    backgroundSettleTimer.restart()
   }
 
   function refreshFingerprintStatus() {
@@ -300,8 +326,7 @@ Item {
       LockView {
         id: lockView
         anchors.fill: parent
-        backgroundPath: root.backgroundPath
-        backgroundVersion: root.backgroundVersion
+        wallpaperUrl: root.wallpaperUrl
         fingerprintConfigured: root.fingerprintConfigured
         fingerprintAuthenticating: root.fingerprintAuthenticating
         authenticatingPassword: root.authenticatingPassword
@@ -337,8 +362,7 @@ Item {
 
     LockView {
       anchors.fill: parent
-      backgroundPath: root.backgroundPath
-      backgroundVersion: root.backgroundVersion
+      wallpaperUrl: root.wallpaperUrl
       fingerprintConfigured: root.fingerprintConfigured
       fingerprintAuthenticating: root.fingerprintConfigured
       authenticatingPassword: false
@@ -405,18 +429,59 @@ Item {
     onTriggered: root.startFingerprint()
   }
 
+  // Re-ask for the background while a theme swap finishes writing its files.
+  Timer {
+    id: backgroundSettleTimer
+    interval: 800
+    repeat: true
+    onTriggered: {
+      if (root.backgroundSettleBudget <= 0) {
+        stop()
+        return
+      }
+      root.backgroundSettleBudget -= 1
+      root.refreshBackground()
+    }
+  }
+
   Process {
     id: readlinkProc
-    command: ["readlink", "-f", root.currentBackgroundLink]
+    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc %Y:%s -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var next = String(text || "").trim()
+        var lines = String(text || "").split("\n")
+        var next = String(lines[0] || "").trim()
+        var signature = String(lines[1] || "").trim()
+        // A failed readlink would otherwise blank the wallpaper.
+        if (!next) return
         if (next !== root.backgroundPath) {
           root.backgroundPath = next
+          root.backgroundSignature = signature
+          root.backgroundVersion += 1
+        } else if (signature !== root.backgroundSignature) {
+          root.backgroundSignature = signature
           root.backgroundVersion += 1
         }
       }
+    }
+  }
+
+  // Keep each screen's lock wallpaper decoded in the Qt image cache ahead of
+  // the lock, at the same URL and logical size the lock view requests, so the
+  // first locked frame draws the blurred wallpaper instead of a bare surface.
+  Variants {
+    model: Quickshell.screens
+
+    Image {
+      required property var modelData
+      visible: false
+      source: root.wallpaperUrl
+      sourceSize.width: modelData.width
+      sourceSize.height: modelData.height
+      fillMode: Image.PreserveAspectCrop
+      asynchronous: true
+      cache: true
     }
   }
 
@@ -552,6 +617,26 @@ Item {
     if (!lockRequested) return
     if (authenticatingPassword) idleBlankTimer.stop()
     else armBlankTimer()
+  }
+
+  FileView {
+    id: pluginConfigFile
+    path: root.home + "/.config/omarchy/shell.json"
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.refreshViewSettings()
+    onFileChanged: reload()
+  }
+
+  // A theme swap retargets the background link while the session is unlocked;
+  // refresh early so the preloader has the new wallpaper decoded before lock.
+  FileView {
+    path: root.currentThemeGeneration
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.settleBackground()
+    onFileChanged: reload()
   }
 
   FileView {

@@ -10,6 +10,11 @@ replaces only the presentation layer.
 When an enrolled fingerprint reader is available, the password pill shows a
 fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 
+While an MPRIS player reports a track, a now-playing card sits under the date
+with title, artist, a progress line, and previous/play-pause/next controls. The
+controls go live once the session is securely locked; the preview shows an inert
+sample card when nothing is playing.
+
 The composition is visually inspired by qylock's GPL-3.0 Clockwork/Orbital skin
 by Darkkal44. Orbital Lock is an original QML implementation and includes none
 of qylock's code, fonts, or assets.
@@ -54,6 +59,7 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
   "hourFormat": "24",
   "showSecondsRing": true,
   "showPowerActions": true,
+  "showMediaControls": true,
   "identityLabel": ""
 }
 ```
@@ -64,6 +70,7 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
 - `hourFormat`: `24` or `12`
 - `showSecondsRing`: show the outer seconds ring
 - `showPowerActions`: show reboot and shutdown actions
+- `showMediaControls`: show the now-playing card and playback controls while locked
 - `identityLabel`: custom lower-right label; empty uses the current username
 
 Reboot and shutdown require two clicks within five seconds and are available

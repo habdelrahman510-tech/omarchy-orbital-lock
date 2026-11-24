@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import Quickshell.Services.Mpris
 import qs.Commons
 import "ClockMath.js" as ClockMath
+import "Media.js" as Media
 
 Item {
   id: root
 
-  property string backgroundPath: ""
-  property int backgroundVersion: 0
+  property string wallpaperUrl: ""
   property bool fingerprintConfigured: false
   property bool fingerprintAuthenticating: false
   property bool authenticatingPassword: false
@@ -26,6 +27,13 @@ Item {
   property var currentTime: new Date()
   property string pendingPowerAction: ""
 
+  // MPRIS Position is a live getter, not a pushed clock: it must be read on a
+  // tick. Snapshot it here so the bar follows the real playback time instead
+  // of the sparse positionChanged signals.
+  property real mediaPosition: 0
+  property bool awaitingTrackReset: false
+  property double trackResetDeadline: 0
+
   readonly property bool compact: width / Math.max(1, height) < 1.35
   readonly property real uiScale: Math.max(0.62, Math.min(1.5, Math.min(width / 1920, height / 1080)))
   readonly property color foreground: Color.lock.text
@@ -38,6 +46,25 @@ Item {
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
   readonly property bool fingerprintReading: fingerprintConfigured && fingerprintAuthenticating && !authenticatingPassword
+  readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
+  readonly property var mediaPlayer: Media.selectPlayer(mprisPlayers)
+  readonly property bool mediaActive: mediaPlayer !== null
+  readonly property bool mediaVisible: settings.showMediaControls && (mediaActive || previewMode)
+  readonly property bool mediaInteractive: !previewMode && sessionSecure && mediaActive
+  readonly property bool mediaPlaying: mediaActive && !!mediaPlayer.isPlaying
+  readonly property string mediaTitle: mediaActive
+    ? (Media.title(mediaPlayer) || Media.artist(mediaPlayer) || "UNKNOWN TRACK")
+    : "SAMPLE TRACK"
+  readonly property string mediaArtist: mediaActive
+    ? (Media.artist(mediaPlayer) || (mediaPlayer.identity || ""))
+    : "ORBITAL LOCK PREVIEW"
+  readonly property bool mediaHasTimeline: mediaActive && Media.hasTimeline(mediaPlayer)
+  readonly property bool mediaBarVisible: !mediaActive ? previewMode : mediaHasTimeline
+  readonly property real mediaProgress: {
+    if (!mediaActive) return previewMode ? 0.35 : 0
+    var value = Media.progressFor(mediaPlayer, root.mediaPosition)
+    return value === null ? 0 : value
+  }
 
   signal submitPassword(string password)
   signal passwordTextEdited(string password)
@@ -47,12 +74,6 @@ Item {
 
   function alphaColor(colorValue, opacity) {
     return Qt.rgba(colorValue.r, colorValue.g, colorValue.b, opacity)
-  }
-
-  function fileUrl(path) {
-    if (!path) return ""
-    var encoded = String(path).split("/").map(encodeURIComponent).join("/")
-    return "file://" + encoded + "?v=" + backgroundVersion
   }
 
   function forcePasswordFocus() {
@@ -80,6 +101,59 @@ Item {
     wakeRequested()
   }
 
+  function runMediaAction(action) {
+    if (!mediaInteractive || !mediaActive) return
+    wakeRequested()
+    var handled = false
+    if (action === "playPause") handled = Media.playPause(mediaPlayer)
+    else if (action === "next") handled = Media.next(mediaPlayer)
+    else if (action === "previous") handled = Media.previous(mediaPlayer)
+    if (handled) Qt.callLater(forcePasswordFocus)
+  }
+
+  function syncMediaPosition() {
+    if (!root.mediaHasTimeline) {
+      root.mediaPosition = 0
+      return
+    }
+    var reported = Math.max(0, Number(mediaPlayer.position) || 0)
+    // Players may publish the next track's metadata before its zero position
+    // lands; hold at zero briefly so a new song cannot inherit the old one's
+    // progress.
+    if (root.awaitingTrackReset) {
+      if (reported > 1.5 && Date.now() < root.trackResetDeadline) {
+        root.mediaPosition = 0
+        return
+      }
+      root.awaitingTrackReset = false
+    }
+    root.mediaPosition = Math.min(reported, Number(mediaPlayer.length))
+  }
+
+  onMediaPlayerChanged: {
+    mediaPosition = 0
+    awaitingTrackReset = false
+    syncMediaPosition()
+  }
+  onMediaPlayingChanged: syncMediaPosition()
+  onMediaVisibleChanged: if (mediaVisible) syncMediaPosition()
+
+  Connections {
+    target: root.mediaPlayer
+    enabled: root.mediaActive
+
+    // These are nonlinear jumps, not a periodic clock. They repaint a paused
+    // bar on seek and reset it the moment the track changes.
+    function onPositionChanged() { root.syncMediaPosition() }
+    function onTrackChanged() {
+      root.mediaPosition = 0
+      root.awaitingTrackReset = true
+      root.trackResetDeadline = Date.now() + 1500
+    }
+    function onPlaybackStateChanged() { root.syncMediaPosition() }
+    function onMetadataChanged() { root.syncMediaPosition() }
+  }
+
   onPasswordTextChanged: syncPasswordText()
   onInputEnabledChanged: if (inputEnabled) Qt.callLater(forcePasswordFocus)
   onFailureMessageChanged: if (failureMessage.length > 0) failureShake.restart()
@@ -97,6 +171,15 @@ Item {
   }
 
   Timer {
+    interval: 200
+    repeat: true
+    // Only the live clock needs a ticker; a paused bar is updated by seek and
+    // track-change signals instead, so a silent desktop does no extra work.
+    running: root.mediaVisible && root.mediaPlaying
+    onTriggered: root.syncMediaPosition()
+  }
+
+  Timer {
     id: powerConfirmationTimer
     interval: 5000
     repeat: false
@@ -110,12 +193,12 @@ Item {
     Image {
       id: wallpaper
       anchors.fill: parent
-      source: root.loadBackground && root.wallpaperEnabled ? root.fileUrl(root.backgroundPath) : ""
+      source: root.loadBackground && root.wallpaperEnabled ? root.wallpaperUrl : ""
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
-      cache: false
-      sourceSize.width: width
-      sourceSize.height: height
+      cache: true
+      sourceSize.width: Math.round(width)
+      sourceSize.height: Math.round(height)
     }
 
     MultiEffect {
@@ -187,6 +270,100 @@ Item {
         font.weight: Font.Bold
         font.letterSpacing: 8 * root.uiScale
         horizontalAlignment: Text.AlignHCenter
+      }
+    }
+
+    Rectangle {
+      id: mediaPanel
+      z: 4
+      visible: root.mediaVisible
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.top: datePanel.bottom
+      anchors.topMargin: root.compact ? 26 * root.uiScale : 44 * root.uiScale
+      width: Math.min((root.compact ? 620 : 560) * root.uiScale, parent.width * (root.compact ? 0.86 : 0.52))
+      height: 86 * root.uiScale
+      radius: 18 * root.uiScale
+      color: root.alphaColor(root.surface, 0.26)
+      border.width: Math.max(1, root.uiScale)
+      border.color: root.alphaColor(root.foreground, 0.14)
+
+      Row {
+        id: mediaRow
+        anchors.fill: parent
+        anchors.leftMargin: 22 * root.uiScale
+        anchors.rightMargin: 16 * root.uiScale
+        anchors.topMargin: 13 * root.uiScale
+        anchors.bottomMargin: 13 * root.uiScale
+        spacing: 14 * root.uiScale
+
+        Column {
+          width: mediaRow.width - mediaTransport.width - mediaRow.spacing
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 5 * root.uiScale
+
+          Text {
+            width: parent.width
+            text: root.mediaTitle
+            textFormat: Text.PlainText
+            color: root.foreground
+            font.family: Style.font.family
+            font.pixelSize: 15 * root.uiScale
+            font.weight: Font.Bold
+            elide: Text.ElideRight
+          }
+
+          Text {
+            width: parent.width
+            text: root.mediaArtist
+            textFormat: Text.PlainText
+            visible: text.length > 0
+            color: root.muted
+            font.family: Style.font.family
+            font.pixelSize: 10.5 * root.uiScale
+            font.letterSpacing: 1.5 * root.uiScale
+            elide: Text.ElideRight
+          }
+
+          Rectangle {
+            width: parent.width
+            height: root.mediaBarVisible ? Math.max(2, 2 * root.uiScale) : 0
+            visible: root.mediaBarVisible
+            radius: height / 2
+            color: root.alphaColor(root.foreground, 0.14)
+
+            Rectangle {
+              width: parent.width * root.mediaProgress
+              height: parent.height
+              radius: height / 2
+              color: root.alphaColor(root.foreground, 0.7)
+            }
+          }
+        }
+
+        Row {
+          id: mediaTransport
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 8 * root.uiScale
+
+          TransportButton {
+            glyph: "󰒮"
+            interactive: root.mediaInteractive && !!root.mediaPlayer && !!root.mediaPlayer.canGoPrevious
+            onTriggered: root.runMediaAction("previous")
+          }
+
+          TransportButton {
+            glyph: root.mediaPlaying ? "󰏤" : "󰐊"
+            primary: true
+            interactive: root.mediaInteractive && Media.canControl(root.mediaPlayer, "playPause")
+            onTriggered: root.runMediaAction("playPause")
+          }
+
+          TransportButton {
+            glyph: "󰒭"
+            interactive: root.mediaInteractive && !!root.mediaPlayer && !!root.mediaPlayer.canGoNext
+            onTriggered: root.runMediaAction("next")
+          }
+        }
       }
     }
 
@@ -485,6 +662,55 @@ Item {
       enabled: actionRoot.enabled
       cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
       onClicked: actionRoot.triggered()
+    }
+  }
+
+  component TransportButton: Item {
+    id: button
+    property string glyph: ""
+    property bool primary: false
+    property bool interactive: true
+    readonly property bool lit: button.interactive || root.previewMode
+    signal triggered()
+    width: (button.primary ? 44 : 40) * root.uiScale
+    height: width
+
+    Rectangle {
+      anchors.fill: parent
+      radius: width / 2
+      color: root.alphaColor(root.foreground, button.lit
+        ? (buttonMouse.containsMouse ? 0.18 : (button.primary ? 0.12 : 0.06))
+        : 0.03)
+      border.width: Math.max(1, root.uiScale)
+      border.color: root.alphaColor(root.foreground, button.lit
+        ? (buttonMouse.containsMouse ? 0.6 : (button.primary ? 0.42 : 0.24))
+        : 0.1)
+      Behavior on color { ColorAnimation { duration: 140 } }
+      Behavior on border.color { ColorAnimation { duration: 140 } }
+    }
+
+    Text {
+      anchors.centerIn: parent
+      text: button.glyph
+      color: button.lit
+        ? (button.primary
+            ? root.foreground
+            : (buttonMouse.containsMouse ? root.foreground : root.alphaColor(root.foreground, 0.8)))
+        : root.alphaColor(root.foreground, 0.25)
+      font.family: Style.font.family
+      font.pixelSize: (button.primary ? 24 : 19) * root.uiScale
+      horizontalAlignment: Text.AlignHCenter
+      verticalAlignment: Text.AlignVCenter
+      Behavior on color { ColorAnimation { duration: 140 } }
+    }
+
+    MouseArea {
+      id: buttonMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      enabled: button.interactive
+      cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onClicked: button.triggered()
     }
   }
 }

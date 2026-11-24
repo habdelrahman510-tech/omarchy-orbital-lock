@@ -37,6 +37,7 @@ TestCase {
     compare(settings.hourFormat, "24")
     verify(settings.showSecondsRing)
     verify(settings.showPowerActions)
+    verify(settings.showMediaControls)
   }
 
   function test_config_validation() {
@@ -47,6 +48,7 @@ TestCase {
       hourFormat: "12",
       showSecondsRing: false,
       showPowerActions: "false",
+      showMediaControls: "false",
       identityLabel: "  term node  "
     })
     compare(settings.backgroundMode, "wallpaper")
@@ -55,6 +57,7 @@ TestCase {
     compare(settings.hourFormat, "12")
     verify(!settings.showSecondsRing)
     verify(!settings.showPowerActions)
+    verify(!settings.showMediaControls)
     compare(settings.identityLabel, "term node")
   }
 }

@@ -9,7 +9,7 @@ Item {
   property color muted: Qt.rgba(1, 1, 1, 0.3)
   property bool showSecondsRing: true
   property bool authenticating: false
-  property string hourFormat: "24"
+  property string hourFormat: "12"
   property real authBoost: 0
 
   readonly property real u: width / 960

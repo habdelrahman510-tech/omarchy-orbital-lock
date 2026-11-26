@@ -415,9 +415,9 @@ Item {
         Connections {
           target: root
 
-          function onCrossfadeInRequested() { startCrossfadeIn() }
-          function onCrossfadeOutRequested() { startCrossfadeOut() }
-          function onCrossfadeResetRequested() { finishCrossfadeNow() }
+          function onCrossfadeInRequested() { lockView.startCrossfadeIn() }
+          function onCrossfadeOutRequested() { lockView.startCrossfadeOut() }
+          function onCrossfadeResetRequested() { lockView.finishCrossfadeNow() }
         }
       }
 

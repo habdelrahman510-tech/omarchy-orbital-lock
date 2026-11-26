@@ -5,6 +5,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import "Config.js" as PluginConfig
+import "Crossfade.js" as Crossfade
 
 Item {
   id: root
@@ -48,6 +49,17 @@ Item {
   property var viewSettings: PluginConfig.normalize({})
   property bool powerActionRunning: false
   property string powerFailureMessage: ""
+  property bool crossfadeFrameReady: false
+  property int crossfadeFrameVersion: 0
+  property string crossfadeFramePath: ""
+  property string crossfadeScreenName: ""
+  property bool unlockPendingCrossfade: false
+  property bool crossfadeActiveState: false
+  property string crossfadeFrameUrlState: ""
+
+  signal crossfadeInRequested()
+  signal crossfadeOutRequested()
+  signal crossfadeResetRequested()
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
@@ -195,6 +207,23 @@ Item {
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
+
+    // Capture the desktop while it is still legally visible. If this misses,
+    // the lock goes ahead with the stock instant wallpaper instead.
+    if (Crossfade.canPrepare(viewSettings, previewVisible)) {
+      var screens = Quickshell.screens || []
+      var screen = screens.length > 0 ? screens[0] : null
+      crossfadeFrameReady = false
+      crossfadeFrameVersion += 1
+      if (screen && screen.name && screen.width > 0 && screen.height > 0) {
+        var runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"
+        crossfadeScreenName = String(screen.name)
+        crossfadeFramePath = runtimeDir + "/orbital-lock-crossfade.png"
+        crossfadeCaptureProc.exec(["bash", "-c", "grim -o \"$1\" \"$2\" 2>/dev/null", "grim", crossfadeScreenName, crossfadeFramePath])
+        crossfadeCaptureGuard.restart()
+      }
+    }
+
     queueSessionLock()
 
     Qt.callLater(function() {
@@ -207,6 +236,22 @@ Item {
 
   function finishUnlock() {
     if (!root.locked && !lockRequested) return
+    if (unlockPendingCrossfade) return
+
+    if (crossfadeActiveState && !viewSettings.reducedMotion) {
+      unlockPendingCrossfade = true
+      crossfadeOutRequested()
+      return
+    }
+
+    completeUnlock()
+  }
+
+  function completeUnlock() {
+    unlockPendingCrossfade = false
+    crossfadeFrameReady = false
+    crossfadeResetRequested()
+    crossfadeFrameUrlState = ""
 
     lockRequested = false
     pendingSessionLock = false
@@ -235,7 +280,7 @@ Item {
 
   function submitPassword(value) {
     var password = String(value || "")
-    if (!lockRequested || authenticatingPassword || password.length === 0) return
+    if (unlockPendingCrossfade || !lockRequested || authenticatingPassword || password.length === 0) return
 
     runWake()
     pendingPassword = password
@@ -298,7 +343,20 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
+
+        if (Crossfade.canStart(root.viewSettings, root.crossfadeFrameReady, secure)) {
+          root.logEvent("crossfade-start")
+          root.crossfadeFrameUrlState = Util.fileUrl(root.crossfadeFramePath) + "?v=" + root.crossfadeFrameVersion
+          root.crossfadeInRequested()
+        } else {
+          root.logEvent("crossfade-fallback")
+          root.crossfadeResetRequested()
+        }
+
         root.startFingerprint()
+      } else {
+        root.crossfadeFrameReady = false
+        root.crossfadeResetRequested()
       }
     }
 
@@ -329,6 +387,7 @@ Item {
         id: lockView
         anchors.fill: parent
         wallpaperUrl: root.wallpaperUrl
+        crossfadeFrameUrl: root.crossfadeFrameUrlState
         passwordPamConfigured: root.passwordPamConfigured
         fingerprintConfigured: root.fingerprintConfigured
         fido2Configured: root.fido2Configured
@@ -350,6 +409,16 @@ Item {
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
         onPowerActionRequested: function(action) { root.requestPowerAction(action) }
+        onCrossfadeOutFinished: root.completeUnlock()
+        onCrossfadeActiveChanged: root.crossfadeActiveState = crossfadeActive
+
+        Connections {
+          target: root
+
+          function onCrossfadeInRequested() { startCrossfadeIn() }
+          function onCrossfadeOutRequested() { startCrossfadeOut() }
+          function onCrossfadeResetRequested() { finishCrossfadeNow() }
+        }
       }
 
     }
@@ -540,6 +609,21 @@ Item {
   }
 
   Process {
+    id: crossfadeCaptureProc
+    onExited: function(exitCode) {
+      crossfadeCaptureGuard.stop()
+      crossfadeFrameReady = exitCode === 0
+    }
+  }
+
+  Timer {
+    id: crossfadeCaptureGuard
+    interval: 450
+    repeat: false
+    onTriggered: crossfadeFrameReady = false
+  }
+
+  Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
   }
@@ -719,6 +803,8 @@ Item {
         fingerprint: root.fingerprintConfigured,
         authenticating: root.authenticating,
         previewVisible: root.previewVisible,
+        crossfadeReady: root.crossfadeFrameReady,
+        crossfadeActive: root.crossfadeActiveState,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
       })

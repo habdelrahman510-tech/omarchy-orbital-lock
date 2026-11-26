@@ -30,6 +30,40 @@ Item {
   property string powerFailureMessage: ""
   property var currentTime: new Date()
   property string pendingPowerAction: ""
+  property string crossfadeFrameUrl: ""
+  property bool crossfadeActive: false
+  property real crossfadeProgress: 1
+
+  signal crossfadeOutFinished()
+
+  function startCrossfadeIn() {
+    if (previewMode || crossfadeFrameUrl.length === 0) {
+      crossfadeActive = false
+      crossfadeProgress = 1
+      return
+    }
+    crossfadeActive = true
+    crossfadeProgress = 0
+    fadeInAnimation.restart()
+    fadeTimeout.restart()
+  }
+
+  function startCrossfadeOut() {
+    if (!crossfadeActive) {
+      crossfadeOutFinished()
+      return
+    }
+    fadeTimeout.stop()
+    fadeOutAnimation.restart()
+  }
+
+  function finishCrossfadeNow() {
+    fadeInAnimation.stop()
+    fadeOutAnimation.stop()
+    fadeTimeout.stop()
+    crossfadeActive = false
+    crossfadeProgress = 1
+  }
 
   // MPRIS Position is a live getter, not a pushed clock: it must be read on a
   // tick. Snapshot it here so the bar follows the real playback time instead
@@ -64,7 +98,6 @@ Item {
   readonly property real pillRadius: settings.pillStyle === "square"
     ? 4 * uiScale
     : (settings.pillStyle === "rounded" ? 14 * uiScale : pillHeight / 2)
-  property rect pillBackdropRect: Qt.rect(0, 0, 1, 1)
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
   readonly property var mediaPlayer: Media.selectPlayer(mprisPlayers)
   readonly property bool mediaActive: mediaPlayer !== null
@@ -93,18 +126,6 @@ Item {
 
   function alphaColor(colorValue, opacity) {
     return Qt.rgba(colorValue.r, colorValue.g, colorValue.b, opacity)
-  }
-
-  function updatePillBackdrop() {
-    if (!passwordField || !wallpaper) return
-    var point = passwordField.mapToItem(wallpaper, 0, 0)
-    pillBackdropRect = Qt.rect(
-      Math.max(0, point.x),
-      Math.max(0, point.y),
-      Math.max(1, Math.round(passwordField.width)),
-      Math.max(1, Math.round(passwordField.height))
-    )
-    if (pillBackdrop) pillBackdrop.scheduleUpdate()
   }
 
   function forcePasswordFocus() {
@@ -170,13 +191,6 @@ Item {
   onMediaVisibleChanged: if (mediaVisible) syncMediaPosition()
 
   Connections {
-    target: wallpaper
-    function onStatusChanged() {
-      if (wallpaper.status === Image.Ready) root.updatePillBackdrop()
-    }
-  }
-
-  Connections {
     target: root.mediaPlayer
     enabled: root.mediaActive
 
@@ -205,12 +219,8 @@ Item {
       if (settings.failureSound) failureSoundProc.play()
     }
   }
-  onWidthChanged: updatePillBackdrop()
-  onHeightChanged: updatePillBackdrop()
-
   Component.onCompleted: {
     syncPasswordText()
-    updatePillBackdrop()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
 
@@ -554,43 +564,18 @@ Item {
         border.width: Math.max(1, 1.5 * root.uiScale)
         border.color: root.errorState ? Color.lock.borderError : root.alphaColor(root.foreground, root.authenticatingPassword ? 0.55 : 0.2)
 
-        // Frosted backdrop sampled from the lock wallpaper. The source texture
-        // is tiny and static; only the reveal/opacity animations ever run.
-        Item {
+        // A restrained sheen inside the pill's own bounds. No texture sampling,
+        // no saturation shifts: it follows the radius exactly and stays quiet.
+        Rectangle {
           id: glassLayer
           anchors.fill: parent
+          radius: root.pillRadius
           visible: root.glassEnabled
-
-          ShaderEffectSource {
-            id: pillBackdrop
-            anchors.fill: parent
-            sourceItem: wallpaper
-            sourceRect: root.pillBackdropRect
-            textureSize: Qt.size(Math.max(1, Math.round(passwordField.width)), Math.max(1, Math.round(passwordField.height)))
-            live: false
-            hideSource: false
-            smooth: true
-            recursive: false
-          }
-
-          MultiEffect {
-            id: pillFrost
-            anchors.fill: parent
-            source: pillBackdrop
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blur: 0.55
-            blurMax: 32
-            blurMultiplier: 0.8
-            saturation: -0.55
-            contrast: 0.05
-            maskEnabled: true
-            maskSource: Rectangle {
-              width: pillFrost.width
-              height: pillFrost.height
-              radius: root.pillRadius
-              color: "white"
-            }
+          border.width: Math.max(1, root.uiScale)
+          border.color: root.alphaColor(root.foreground, 0.07)
+          gradient: Gradient {
+            GradientStop { position: 0; color: root.alphaColor(root.foreground, 0.055) }
+            GradientStop { position: 1; color: root.alphaColor(root.foreground, 0.012) }
           }
         }
 
@@ -909,5 +894,52 @@ Item {
       cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
       onClicked: button.triggered()
     }
+  }
+
+  // The overlay is a still of the unlocked desktop, captured before the
+  // session lock is engaged. It only covers the 180 ms handoff; the real
+  // pre-decoded blurred wallpaper is already underneath from frame one.
+  Image {
+    id: crossfadeOverlay
+    z: 20
+    anchors.fill: parent
+    source: root.crossfadeFrameUrl
+    fillMode: Image.PreserveAspectCrop
+    asynchronous: false
+    cache: false
+    visible: root.crossfadeActive && !root.previewMode
+    opacity: 1 - root.crossfadeProgress
+  }
+
+  NumberAnimation {
+    id: fadeInAnimation
+    target: root
+    property: "crossfadeProgress"
+    from: 0
+    to: 1
+    duration: 180
+    easing.type: Easing.InOutSine
+    onFinished: root.finishCrossfadeNow()
+  }
+
+  NumberAnimation {
+    id: fadeOutAnimation
+    target: root
+    property: "crossfadeProgress"
+    from: 1
+    to: 0
+    duration: 180
+    easing.type: Easing.InOutSine
+    onFinished: {
+      root.finishCrossfadeNow()
+      root.crossfadeOutFinished()
+    }
+  }
+
+  Timer {
+    id: fadeTimeout
+    interval: 400
+    repeat: false
+    onTriggered: root.finishCrossfadeNow()
   }
 }

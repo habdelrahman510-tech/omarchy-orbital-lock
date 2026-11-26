@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import "Config.js" as PluginConfig
 import "Crossfade.js" as Crossfade
+import "SettingsStore.js" as SettingsStore
 
 Item {
   id: root
@@ -34,6 +35,8 @@ Item {
   property bool fido2Configured: false
   property bool faceConfigured: false
   property bool previewVisible: false
+  property bool settingsVisible: false
+  property var pendingSettingsEntry: ({})
   property string enteredPassword: ""
   property string pendingPassword: ""
   property string failureMessage: ""
@@ -86,6 +89,27 @@ Item {
     }
 
     viewSettings = PluginConfig.normalize(entry)
+  }
+
+  // Only this plugin's entry is rewritten. The rest of shell.json and its
+  // ordering are left alone; the write lands through a temp file and rename.
+  function saveSettings(entry) {
+    if (locked || previewVisible) return "locked"
+
+    var path = home + "/.config/omarchy/shell.json"
+    var pluginId = manifest && manifest.id ? String(manifest.id) : "dumidu.orbital-lock"
+    var normalized = PluginConfig.normalize(entry)
+    var config = SettingsStore.mergePluginEntry(pluginConfigFile.text(), pluginId, normalized)
+
+    var stamp = new Date().toISOString().replace(/[:.]/g, "-")
+    var backup = path + ".bak." + stamp
+    pendingSettingsEntry = normalized
+    settingsSaveProc.exec([
+      "bash", "-c",
+      "set -e; cp -f -- \"$1\" \"$2\"; tmp=$(mktemp \"$1.XXXXXX\"); printf '%s' \"$3\" > \"$tmp\"; mv -f -- \"$tmp\" \"$1\"",
+      "bash", path, backup, JSON.stringify(config, null, 2)
+    ])
+    return "saving"
   }
 
   function requestPowerAction(action) {
@@ -204,6 +228,8 @@ Item {
     }
 
     resetAuthenticationState()
+    settingsVisible = false
+    previewVisible = false
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -462,6 +488,16 @@ Item {
     }
   }
 
+  Settings {
+    id: settingsWindow
+    visible: root.settingsVisible && !root.locked
+    persisted: root.viewSettings
+    wallpaperUrl: root.wallpaperUrl
+    configPath: root.home + "/.config/omarchy/shell.json"
+    onCloseRequested: root.settingsVisible = false
+    onSaveRequested: function(entry) { root.saveSettings(entry) }
+  }
+
   PamContext {
     id: passwordPam
     config: "omarchy-lock-password"
@@ -621,6 +657,19 @@ Item {
     interval: 450
     repeat: false
     onTriggered: crossfadeFrameReady = false
+  }
+
+  Process {
+    id: settingsSaveProc
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        settingsWindow.statusMessage = "save failed"
+        return
+      }
+      viewSettings = PluginConfig.normalize(pendingSettingsEntry)
+      settingsWindow.persisted = viewSettings
+      settingsWindow.statusMessage = "saved · restart shell"
+    }
   }
 
   Process {
@@ -803,11 +852,19 @@ Item {
         fingerprint: root.fingerprintConfigured,
         authenticating: root.authenticating,
         previewVisible: root.previewVisible,
+        settingsVisible: root.settingsVisible,
         crossfadeReady: root.crossfadeFrameReady,
         crossfadeActive: root.crossfadeActiveState,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
       })
+    }
+
+    function settings(): string {
+      if (root.locked) return "locked"
+      root.previewVisible = false
+      root.settingsVisible = !root.settingsVisible
+      return root.settingsVisible ? "opened" : "closed"
     }
 
     function preview(): string {

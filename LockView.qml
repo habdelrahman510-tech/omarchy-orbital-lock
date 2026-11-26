@@ -10,7 +10,10 @@ Item {
   id: root
 
   property string wallpaperUrl: ""
+  property bool passwordPamConfigured: true
   property bool fingerprintConfigured: false
+  property bool fido2Configured: false
+  property bool faceConfigured: false
   property bool fingerprintAuthenticating: false
   property bool authenticatingPassword: false
   property string failureMessage: ""
@@ -43,9 +46,23 @@ Item {
   readonly property string identityText: settings.identityLabel && settings.identityLabel.length > 0
     ? settings.identityLabel.toUpperCase()
     : String(Quickshell.env("USER") || Quickshell.env("LOGNAME") || "USER").toUpperCase()
+  property bool passwordRevealed: false
+
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
   readonly property bool fingerprintReading: fingerprintConfigured && fingerprintAuthenticating && !authenticatingPassword
+
+  // Glass pill. The backdrop is sampled from the wallpaper already decoded for
+  // the lock surface, then blurred once into a small cached texture. Nothing
+  // redraws while the screen is still.
+  readonly property bool glassEnabled: !!settings.glassPill && !settings.reducedMotion && wallpaperEnabled
+  readonly property bool focusGlowEnabled: !!settings.focusGlow && !settings.reducedMotion
+  readonly property real pillHeight: 62 * uiScale
+  readonly property real passwordRightInset: (settings.showPeekPassword ? 58 : 28) * uiScale
+  readonly property real pillRadius: settings.pillStyle === "square"
+    ? 4 * uiScale
+    : (settings.pillStyle === "rounded" ? 14 * uiScale : pillHeight / 2)
+  property rect pillBackdropRect: Qt.rect(0, 0, 1, 1)
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
   readonly property var mediaPlayer: Media.selectPlayer(mprisPlayers)
   readonly property bool mediaActive: mediaPlayer !== null
@@ -74,6 +91,18 @@ Item {
 
   function alphaColor(colorValue, opacity) {
     return Qt.rgba(colorValue.r, colorValue.g, colorValue.b, opacity)
+  }
+
+  function updatePillBackdrop() {
+    if (!passwordField || !wallpaper) return
+    var point = passwordField.mapToItem(wallpaper, 0, 0)
+    pillBackdropRect = Qt.rect(
+      Math.max(0, point.x),
+      Math.max(0, point.y),
+      Math.max(1, Math.round(passwordField.width)),
+      Math.max(1, Math.round(passwordField.height))
+    )
+    if (pillBackdrop) pillBackdrop.scheduleUpdate()
   }
 
   function forcePasswordFocus() {
@@ -139,6 +168,13 @@ Item {
   onMediaVisibleChanged: if (mediaVisible) syncMediaPosition()
 
   Connections {
+    target: wallpaper
+    function onStatusChanged() {
+      if (wallpaper.status === Image.Ready) root.updatePillBackdrop()
+    }
+  }
+
+  Connections {
     target: root.mediaPlayer
     enabled: root.mediaActive
 
@@ -155,11 +191,22 @@ Item {
   }
 
   onPasswordTextChanged: syncPasswordText()
-  onInputEnabledChanged: if (inputEnabled) Qt.callLater(forcePasswordFocus)
-  onFailureMessageChanged: if (failureMessage.length > 0) failureShake.restart()
+  onInputEnabledChanged: {
+    if (!inputEnabled) passwordRevealed = false
+    else Qt.callLater(forcePasswordFocus)
+  }
+  onFailureMessageChanged: {
+    if (failureMessage.length > 0) {
+      passwordRevealed = false
+      failureShake.restart()
+    }
+  }
+  onWidthChanged: updatePillBackdrop()
+  onHeightChanged: updatePillBackdrop()
 
   Component.onCompleted: {
     syncPasswordText()
+    updatePillBackdrop()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
 
@@ -423,6 +470,48 @@ Item {
         horizontalAlignment: Text.AlignRight
       }
 
+      Row {
+        anchors.right: parent.right
+        spacing: 14 * root.uiScale
+        visible: !!root.settings.showAuthMethods
+
+        Text {
+          visible: root.passwordPamConfigured
+          text: "KEY"
+          color: root.muted
+          font.family: Style.font.family
+          font.pixelSize: 9 * root.uiScale
+          font.letterSpacing: 2 * root.uiScale
+        }
+
+        Text {
+          visible: root.fingerprintConfigured
+          text: "TOUCH"
+          color: root.muted
+          font.family: Style.font.family
+          font.pixelSize: 9 * root.uiScale
+          font.letterSpacing: 2 * root.uiScale
+        }
+
+        Text {
+          visible: root.fido2Configured
+          text: "FIDO2"
+          color: root.muted
+          font.family: Style.font.family
+          font.pixelSize: 9 * root.uiScale
+          font.letterSpacing: 2 * root.uiScale
+        }
+
+        Text {
+          visible: root.faceConfigured
+          text: "FACE"
+          color: root.muted
+          font.family: Style.font.family
+          font.pixelSize: 9 * root.uiScale
+          font.letterSpacing: 2 * root.uiScale
+        }
+      }
+
       Text {
         width: parent.width
         visible: root.fingerprintConfigured
@@ -440,18 +529,69 @@ Item {
       Rectangle {
         id: passwordField
         width: parent.width
-        height: 62 * root.uiScale
-        radius: height / 2
-        color: root.alphaColor(root.surface, 0.28)
+        height: root.pillHeight
+        radius: root.pillRadius
+        color: root.alphaColor(root.surface, root.settings.pillOpacity)
         border.width: Math.max(1, 1.5 * root.uiScale)
         border.color: root.errorState ? Color.lock.borderError : root.alphaColor(root.foreground, root.authenticatingPassword ? 0.55 : 0.2)
+
+        // Frosted backdrop sampled from the lock wallpaper. The source texture
+        // is tiny and static; only the reveal/opacity animations ever run.
+        Item {
+          id: glassLayer
+          anchors.fill: parent
+          visible: root.glassEnabled
+
+          ShaderEffectSource {
+            id: pillBackdrop
+            anchors.fill: parent
+            sourceItem: wallpaper
+            sourceRect: root.pillBackdropRect
+            textureSize: Qt.size(Math.max(1, Math.round(passwordField.width)), Math.max(1, Math.round(passwordField.height)))
+            live: false
+            hideSource: false
+            smooth: true
+            recursive: false
+          }
+
+          MultiEffect {
+            id: pillFrost
+            anchors.fill: parent
+            source: pillBackdrop
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blur: 0.55
+            blurMax: 32
+            blurMultiplier: 0.8
+            saturation: -0.55
+            contrast: 0.05
+            maskEnabled: true
+            maskSource: Rectangle {
+              width: pillFrost.width
+              height: pillFrost.height
+              radius: root.pillRadius
+              color: "white"
+            }
+          }
+        }
+
+        Rectangle {
+          id: focusGlow
+          anchors.fill: parent
+          radius: root.pillRadius
+          color: "transparent"
+          border.width: Math.max(1, 2 * root.uiScale)
+          border.color: root.alphaColor(root.foreground, 0.8)
+          opacity: root.focusGlowEnabled && (passwordInput.activeFocus || root.previewMode) && !root.errorState ? 0.62 : 0
+          Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.InOutSine } }
+        }
 
         Rectangle {
           id: typingPulse
           anchors.centerIn: parent
           width: parent.width
           height: parent.height
-          radius: height / 2
+          radius: root.pillRadius
           color: "transparent"
           border.width: Math.max(1, 1.5 * root.uiScale)
           border.color: root.alphaColor(root.foreground, 0.7)
@@ -485,13 +625,13 @@ Item {
           property int lastTextLength: 0
           anchors.fill: parent
           anchors.leftMargin: (root.fingerprintConfigured ? 82 : 28) * root.uiScale
-          anchors.rightMargin: 28 * root.uiScale
+          anchors.rightMargin: root.passwordRightInset
           horizontalAlignment: TextInput.AlignRight
           verticalAlignment: TextInput.AlignVCenter
           activeFocusOnPress: true
           enabled: root.inputEnabled && !root.authenticatingPassword
           readOnly: root.authenticatingPassword
-          echoMode: TextInput.Password
+          echoMode: root.passwordRevealed ? TextInput.Normal : TextInput.Password
           passwordCharacter: "✦"
           passwordMaskDelay: 0
           color: root.foreground
@@ -520,13 +660,22 @@ Item {
           onAccepted: {
             var submitted = root.passwordText
             root.passwordTextEdited("")
+            root.passwordRevealed = false
             if (submitted.length > 0) root.submitPassword(submitted)
           }
 
           Keys.onPressed: function(event) {
             root.wakeRequested()
+            if (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_E) {
+              if (root.settings.showPeekPassword) {
+                root.passwordRevealed = !root.passwordRevealed
+                event.accepted = true
+              }
+              return
+            }
             if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
               root.passwordTextEdited("")
+              root.passwordRevealed = false
               event.accepted = true
             }
           }
@@ -590,6 +739,34 @@ Item {
             running: root.fingerprintReading
             easing.type: Easing.InOutSine
             onStopped: fingerprintIndicator.scanPhase = 0
+          }
+        }
+
+        Text {
+          id: peekButton
+          objectName: "peekPasswordButton"
+          anchors.right: parent.right
+          anchors.rightMargin: 13 * root.uiScale
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!root.settings.showPeekPassword
+          text: root.passwordRevealed ? "◉" : "◎"
+          color: root.alphaColor(root.foreground, peekMouse.containsMouse ? 0.95 : 0.5)
+          font.family: Style.font.family
+          font.pixelSize: 19 * root.uiScale
+          horizontalAlignment: Text.AlignHCenter
+          verticalAlignment: Text.AlignVCenter
+          Behavior on color { ColorAnimation { duration: 140 } }
+
+          MouseArea {
+            id: peekMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: root.inputEnabled && !root.authenticatingPassword
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: {
+              root.passwordRevealed = !root.passwordRevealed
+              root.forcePasswordFocus()
+            }
           }
         }
 

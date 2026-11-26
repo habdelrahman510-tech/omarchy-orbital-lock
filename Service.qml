@@ -30,6 +30,8 @@ Item {
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
+  property bool fido2Configured: false
+  property bool faceConfigured: false
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
@@ -327,7 +329,10 @@ Item {
         id: lockView
         anchors.fill: parent
         wallpaperUrl: root.wallpaperUrl
+        passwordPamConfigured: root.passwordPamConfigured
         fingerprintConfigured: root.fingerprintConfigured
+        fido2Configured: root.fido2Configured
+        faceConfigured: root.faceConfigured
         fingerprintAuthenticating: root.fingerprintAuthenticating
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
@@ -363,7 +368,10 @@ Item {
     LockView {
       anchors.fill: parent
       wallpaperUrl: root.wallpaperUrl
+      passwordPamConfigured: true
       fingerprintConfigured: root.fingerprintConfigured
+      fido2Configured: root.fido2Configured
+      faceConfigured: root.faceConfigured
       fingerprintAuthenticating: root.fingerprintConfigured
       authenticatingPassword: false
       failureMessage: ""
@@ -483,6 +491,26 @@ Item {
       asynchronous: true
       cache: true
     }
+  }
+
+  // Presence checks only. No credential is ever read from these files; the
+  // icons merely tell you which PAM routes this machine has enrolled.
+  FileView {
+    path: "/etc/pam.d/omarchy-lock-fido2"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.fido2Configured = true
+    onLoadFailed: root.fido2Configured = false
+    onFileChanged: reload()
+  }
+
+  FileView {
+    path: "/etc/pam.d/omarchy-lock-face"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.faceConfigured = true
+    onLoadFailed: root.faceConfigured = false
+    onFileChanged: reload()
   }
 
   Process {

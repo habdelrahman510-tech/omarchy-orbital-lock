@@ -1,24 +1,23 @@
 # Changelog
 
+## 0.4.1 — 2026-11-26
+
+- Reverted the failure sound and orbit ripple, desktop crossfade, rim pulse and
+  parallax, and the settings window. Only the glass pill and auth affordances
+  from 0.4.0 remain.
+- Changed the idle password-pill hint from "WAITING FOR KEY" to the requested
+  "Waiting For you, Master".
+
 ## 0.4.0 — 2026-11-26
 
 - Added a restrained glass sheen on the password pill with three corner
-  presets (`pill`, `rounded`, `square`) and an optional focus glow. The sheen
-  follows the pill radius exactly and does not sample or saturate the wallpaper.
+  presets and an optional focus glow.
 - Added an auth-method row and a password peek button; `Ctrl+E` toggles the
-  reveal while the input is live. Media controls are unchanged.
+  reveal while the input is live.
 - Added an opt-in wrong-password sound via `pw-play` and a one-shot orbit ripple.
-  No notification or crash plumbing is touched.
-- Added an opt-in desktop crossfade: a pre-lock desktop still dissolves into the
-  already-decoded blurred wallpaper in 180 ms, and the same frame covers the
-  unlock handoff. A hard timeout falls back to the stock instant wallpaper.
-- Added an accent rim pulse and a slow overscanned wallpaper parallax. Both are
-  disabled by `reducedMotion` and cannot trigger a wallpaper reload.
-- Added `omarchy-shell lock settings`, a window with a real live lock preview,
-  all new toggles, atomic saves, and one timestamped backup per save. It is
-  unavailable while the session is locked.
-- Added tests for config normalization, the crossfade gates, and plugin-entry
-  merging that proves other `shell.json` keys are untouched.
+- Added an opt-in desktop crossfade with a hard fallback to the instant wallpaper.
+- Added an accent rim pulse and slow wallpaper parallax.
+- Added a settings window with a live preview and atomic saves.
 
 ## 0.3.0 — 2026-11-26
 

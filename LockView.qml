@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons
 import "ClockMath.js" as ClockMath
@@ -30,45 +29,6 @@ Item {
   property string powerFailureMessage: ""
   property var currentTime: new Date()
   property string pendingPowerAction: ""
-  property string crossfadeFrameUrl: ""
-  property bool crossfadeActive: false
-  property real crossfadeProgress: 1
-  property real parallaxX: 0
-  property real parallaxY: 0
-
-  readonly property bool parallaxEnabled: !!settings.parallax && !settings.reducedMotion && wallpaperEnabled
-  readonly property bool liveRimEnabled: !!settings.liveRim && !settings.reducedMotion
-
-  signal crossfadeOutFinished()
-
-  function startCrossfadeIn() {
-    if (previewMode || crossfadeFrameUrl.length === 0) {
-      crossfadeActive = false
-      crossfadeProgress = 1
-      return
-    }
-    crossfadeActive = true
-    crossfadeProgress = 0
-    fadeInAnimation.restart()
-    fadeTimeout.restart()
-  }
-
-  function startCrossfadeOut() {
-    if (!crossfadeActive) {
-      crossfadeOutFinished()
-      return
-    }
-    fadeTimeout.stop()
-    fadeOutAnimation.restart()
-  }
-
-  function finishCrossfadeNow() {
-    fadeInAnimation.stop()
-    fadeOutAnimation.stop()
-    fadeTimeout.stop()
-    crossfadeActive = false
-    crossfadeProgress = 1
-  }
 
   // MPRIS Position is a live getter, not a pushed clock: it must be read on a
   // tick. Snapshot it here so the bar follows the real playback time instead
@@ -87,15 +47,13 @@ Item {
     ? settings.identityLabel.toUpperCase()
     : String(Quickshell.env("USER") || Quickshell.env("LOGNAME") || "USER").toUpperCase()
   property bool passwordRevealed: false
-  property int failurePulseToken: 0
 
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
   readonly property bool fingerprintReading: fingerprintConfigured && fingerprintAuthenticating && !authenticatingPassword
 
-  // Glass pill. The backdrop is sampled from the wallpaper already decoded for
-  // the lock surface, then blurred once into a small cached texture. Nothing
-  // redraws while the screen is still.
+  // Glass pill. A restrained sheen lives inside the pill's own radius; it does
+  // not sample the wallpaper or shift its colour.
   readonly property bool glassEnabled: !!settings.glassPill && !settings.reducedMotion && wallpaperEnabled
   readonly property bool focusGlowEnabled: !!settings.focusGlow && !settings.reducedMotion
   readonly property real pillHeight: 62 * uiScale
@@ -220,25 +178,11 @@ Item {
     if (failureMessage.length > 0) {
       passwordRevealed = false
       failureShake.restart()
-      failurePulseToken += 1
-      if (settings.failureSound) failureSoundProc.play()
     }
   }
   Component.onCompleted: {
     syncPasswordText()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
-  }
-
-  // Failure sound is strictly opt-in. It never touches the notification
-  // daemon or any crash reporting; if pw-play is missing, this is a no-op.
-  Process {
-    id: failureSoundProc
-
-    function play() {
-      var custom = String(root.settings.failureSoundPath || "")
-      var file = custom.length > 0 ? custom : "/usr/share/sounds/freedesktop/stereo/dialog-warning.oga"
-      exec(["bash", "-c", "command -v pw-play >/dev/null 2>&1 && pw-play --volume 0.6 -- \"$1\"", "pw-play", file])
-    }
   }
 
   Timer {
@@ -268,43 +212,15 @@ Item {
     anchors.fill: parent
     color: Color.background
 
-    // Overscanned by 12 px so the slow drift never exposes an edge. The decode
-    // size stays pinned to the view size so parallax cannot reload the cached
-    // wallpaper or delay the first locked frame.
     Image {
       id: wallpaper
-      width: parent.width + 12 * root.uiScale
-      height: parent.height + 12 * root.uiScale
-      x: -6 * root.uiScale + (root.parallaxEnabled ? root.parallaxX : 0)
-      y: -6 * root.uiScale + (root.parallaxEnabled ? root.parallaxY : 0)
+      anchors.fill: parent
       source: root.loadBackground && root.wallpaperEnabled ? root.wallpaperUrl : ""
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
       cache: true
-      sourceSize.width: Math.round(root.width)
-      sourceSize.height: Math.round(root.height)
-    }
-
-    NumberAnimation {
-      target: root
-      property: "parallaxX"
-      from: -6 * root.uiScale
-      to: 6 * root.uiScale
-      duration: 24000
-      loops: Animation.Infinite
-      easing.type: Easing.InOutSine
-      running: root.parallaxEnabled && root.visible
-    }
-
-    NumberAnimation {
-      target: root
-      property: "parallaxY"
-      from: 4 * root.uiScale
-      to: -4 * root.uiScale
-      duration: 31000
-      loops: Animation.Infinite
-      easing.type: Easing.InOutSine
-      running: root.parallaxEnabled && root.visible
+      sourceSize.width: Math.round(width)
+      sourceSize.height: Math.round(height)
     }
 
     MultiEffect {
@@ -348,11 +264,6 @@ Item {
       showMinuteMotion: root.settings.showMinuteMotion
       authenticating: root.authenticatingPassword
       hourFormat: root.settings.hourFormat
-      reducedMotion: !!root.settings.reducedMotion
-      failurePulse: !!root.settings.failurePulse
-      failurePulseToken: root.failurePulseToken
-      rimPulse: root.liveRimEnabled
-      accent: Color.accent
     }
 
     Column {
@@ -811,7 +722,7 @@ Item {
 
         Text {
           anchors.fill: passwordInput
-          text: root.previewMode ? "LOCK PREVIEW" : (root.authenticatingPassword ? "CHECKING KEY" : (root.failureMessage.length > 0 ? root.failureMessage.toUpperCase() : "WAITING FOR KEY"))
+          text: root.previewMode ? "LOCK PREVIEW" : (root.authenticatingPassword ? "CHECKING KEY" : (root.failureMessage.length > 0 ? root.failureMessage.toUpperCase() : "Waiting For you, Master"))
           visible: passwordInput.text.length === 0
           color: root.errorState ? Color.lock.textError : root.muted
           font.family: Style.font.family
@@ -929,52 +840,5 @@ Item {
       cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
       onClicked: button.triggered()
     }
-  }
-
-  // The overlay is a still of the unlocked desktop, captured before the
-  // session lock is engaged. It only covers the 180 ms handoff; the real
-  // pre-decoded blurred wallpaper is already underneath from frame one.
-  Image {
-    id: crossfadeOverlay
-    z: 20
-    anchors.fill: parent
-    source: root.crossfadeFrameUrl
-    fillMode: Image.PreserveAspectCrop
-    asynchronous: false
-    cache: false
-    visible: root.crossfadeActive && !root.previewMode
-    opacity: 1 - root.crossfadeProgress
-  }
-
-  NumberAnimation {
-    id: fadeInAnimation
-    target: root
-    property: "crossfadeProgress"
-    from: 0
-    to: 1
-    duration: 180
-    easing.type: Easing.InOutSine
-    onFinished: root.finishCrossfadeNow()
-  }
-
-  NumberAnimation {
-    id: fadeOutAnimation
-    target: root
-    property: "crossfadeProgress"
-    from: 1
-    to: 0
-    duration: 180
-    easing.type: Easing.InOutSine
-    onFinished: {
-      root.finishCrossfadeNow()
-      root.crossfadeOutFinished()
-    }
-  }
-
-  Timer {
-    id: fadeTimeout
-    interval: 400
-    repeat: false
-    onTriggered: root.finishCrossfadeNow()
   }
 }

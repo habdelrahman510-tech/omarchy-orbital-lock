@@ -5,8 +5,6 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import "Config.js" as PluginConfig
-import "Crossfade.js" as Crossfade
-import "SettingsStore.js" as SettingsStore
 
 Item {
   id: root
@@ -35,8 +33,6 @@ Item {
   property bool fido2Configured: false
   property bool faceConfigured: false
   property bool previewVisible: false
-  property bool settingsVisible: false
-  property var pendingSettingsEntry: ({})
   property string enteredPassword: ""
   property string pendingPassword: ""
   property string failureMessage: ""
@@ -52,17 +48,6 @@ Item {
   property var viewSettings: PluginConfig.normalize({})
   property bool powerActionRunning: false
   property string powerFailureMessage: ""
-  property bool crossfadeFrameReady: false
-  property int crossfadeFrameVersion: 0
-  property string crossfadeFramePath: ""
-  property string crossfadeScreenName: ""
-  property bool unlockPendingCrossfade: false
-  property bool crossfadeActiveState: false
-  property string crossfadeFrameUrlState: ""
-
-  signal crossfadeInRequested()
-  signal crossfadeOutRequested()
-  signal crossfadeResetRequested()
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
@@ -89,27 +74,6 @@ Item {
     }
 
     viewSettings = PluginConfig.normalize(entry)
-  }
-
-  // Only this plugin's entry is rewritten. The rest of shell.json and its
-  // ordering are left alone; the write lands through a temp file and rename.
-  function saveSettings(entry) {
-    if (locked || previewVisible) return "locked"
-
-    var path = home + "/.config/omarchy/shell.json"
-    var pluginId = manifest && manifest.id ? String(manifest.id) : "dumidu.orbital-lock"
-    var normalized = PluginConfig.normalize(entry)
-    var config = SettingsStore.mergePluginEntry(pluginConfigFile.text(), pluginId, normalized)
-
-    var stamp = new Date().toISOString().replace(/[:.]/g, "-")
-    var backup = path + ".bak." + stamp
-    pendingSettingsEntry = normalized
-    settingsSaveProc.exec([
-      "bash", "-c",
-      "set -e; cp -f -- \"$1\" \"$2\"; tmp=$(mktemp \"$1.XXXXXX\"); printf '%s' \"$3\" > \"$tmp\"; mv -f -- \"$tmp\" \"$1\"",
-      "bash", path, backup, JSON.stringify(config, null, 2)
-    ])
-    return "saving"
   }
 
   function requestPowerAction(action) {
@@ -228,28 +192,9 @@ Item {
     }
 
     resetAuthenticationState()
-    settingsVisible = false
-    previewVisible = false
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
-
-    // Capture the desktop while it is still legally visible. If this misses,
-    // the lock goes ahead with the stock instant wallpaper instead.
-    if (Crossfade.canPrepare(viewSettings, previewVisible)) {
-      var screens = Quickshell.screens || []
-      var screen = screens.length > 0 ? screens[0] : null
-      crossfadeFrameReady = false
-      crossfadeFrameVersion += 1
-      if (screen && screen.name && screen.width > 0 && screen.height > 0) {
-        var runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"
-        crossfadeScreenName = String(screen.name)
-        crossfadeFramePath = runtimeDir + "/orbital-lock-crossfade.png"
-        crossfadeCaptureProc.exec(["bash", "-c", "grim -o \"$1\" \"$2\" 2>/dev/null", "grim", crossfadeScreenName, crossfadeFramePath])
-        crossfadeCaptureGuard.restart()
-      }
-    }
-
     queueSessionLock()
 
     Qt.callLater(function() {
@@ -262,22 +207,6 @@ Item {
 
   function finishUnlock() {
     if (!root.locked && !lockRequested) return
-    if (unlockPendingCrossfade) return
-
-    if (crossfadeActiveState && !viewSettings.reducedMotion) {
-      unlockPendingCrossfade = true
-      crossfadeOutRequested()
-      return
-    }
-
-    completeUnlock()
-  }
-
-  function completeUnlock() {
-    unlockPendingCrossfade = false
-    crossfadeFrameReady = false
-    crossfadeResetRequested()
-    crossfadeFrameUrlState = ""
 
     lockRequested = false
     pendingSessionLock = false
@@ -306,7 +235,7 @@ Item {
 
   function submitPassword(value) {
     var password = String(value || "")
-    if (unlockPendingCrossfade || !lockRequested || authenticatingPassword || password.length === 0) return
+    if (!lockRequested || authenticatingPassword || password.length === 0) return
 
     runWake()
     pendingPassword = password
@@ -369,20 +298,7 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
-
-        if (Crossfade.canStart(root.viewSettings, root.crossfadeFrameReady, secure)) {
-          root.logEvent("crossfade-start")
-          root.crossfadeFrameUrlState = Util.fileUrl(root.crossfadeFramePath) + "?v=" + root.crossfadeFrameVersion
-          root.crossfadeInRequested()
-        } else {
-          root.logEvent("crossfade-fallback")
-          root.crossfadeResetRequested()
-        }
-
         root.startFingerprint()
-      } else {
-        root.crossfadeFrameReady = false
-        root.crossfadeResetRequested()
       }
     }
 
@@ -413,7 +329,6 @@ Item {
         id: lockView
         anchors.fill: parent
         wallpaperUrl: root.wallpaperUrl
-        crossfadeFrameUrl: root.crossfadeFrameUrlState
         passwordPamConfigured: root.passwordPamConfigured
         fingerprintConfigured: root.fingerprintConfigured
         fido2Configured: root.fido2Configured
@@ -435,16 +350,6 @@ Item {
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
         onPowerActionRequested: function(action) { root.requestPowerAction(action) }
-        onCrossfadeOutFinished: root.completeUnlock()
-        onCrossfadeActiveChanged: root.crossfadeActiveState = crossfadeActive
-
-        Connections {
-          target: root
-
-          function onCrossfadeInRequested() { lockView.startCrossfadeIn() }
-          function onCrossfadeOutRequested() { lockView.startCrossfadeOut() }
-          function onCrossfadeResetRequested() { lockView.finishCrossfadeNow() }
-        }
       }
 
     }
@@ -486,16 +391,6 @@ Item {
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.previewVisible = false
     }
-  }
-
-  Settings {
-    id: settingsWindow
-    visible: root.settingsVisible && !root.locked
-    persisted: root.viewSettings
-    wallpaperUrl: root.wallpaperUrl
-    configPath: root.home + "/.config/omarchy/shell.json"
-    onCloseRequested: root.settingsVisible = false
-    onSaveRequested: function(entry) { root.saveSettings(entry) }
   }
 
   PamContext {
@@ -641,34 +536,6 @@ Item {
       // A lock taken while this was in flight is this shell's own.
       root.strandedLock = exitCode === 0 && !root.locked && !root.lockRequested
       root.recoverStrandedLock()
-    }
-  }
-
-  Process {
-    id: crossfadeCaptureProc
-    onExited: function(exitCode) {
-      crossfadeCaptureGuard.stop()
-      crossfadeFrameReady = exitCode === 0
-    }
-  }
-
-  Timer {
-    id: crossfadeCaptureGuard
-    interval: 450
-    repeat: false
-    onTriggered: crossfadeFrameReady = false
-  }
-
-  Process {
-    id: settingsSaveProc
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        settingsWindow.statusMessage = "save failed"
-        return
-      }
-      viewSettings = PluginConfig.normalize(pendingSettingsEntry)
-      settingsWindow.persisted = viewSettings
-      settingsWindow.statusMessage = "saved · restart shell"
     }
   }
 
@@ -852,19 +719,9 @@ Item {
         fingerprint: root.fingerprintConfigured,
         authenticating: root.authenticating,
         previewVisible: root.previewVisible,
-        settingsVisible: root.settingsVisible,
-        crossfadeReady: root.crossfadeFrameReady,
-        crossfadeActive: root.crossfadeActiveState,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
       })
-    }
-
-    function settings(): string {
-      if (root.locked) return "locked"
-      root.previewVisible = false
-      root.settingsVisible = !root.settingsVisible
-      return root.settingsVisible ? "opened" : "closed"
     }
 
     function preview(): string {

@@ -47,21 +47,13 @@ function normalize(raw) {
     showAuthMethods: booleanValue(source.showAuthMethods, true),
     showPeekPassword: booleanValue(source.showPeekPassword, true),
 
-    // Failure feedback. Sound is opt-in so a locked machine stays quiet.
-    failureSound: booleanValue(source.failureSound, false),
-    failureSoundPath: String(source.failureSoundPath || "").trim(),
-    failurePulse: booleanValue(source.failurePulse, true),
-
-    // Motion and transition polish. Crossfade is gated until verified.
-    crossfade: booleanValue(source.crossfade, false),
-    liveRim: booleanValue(source.liveRim, true),
-    parallax: booleanValue(source.parallax, true),
+    // Keeps the pill's focus animation calm for users who ask for less motion.
     reducedMotion: booleanValue(source.reducedMotion, false)
   }
 }
 
-// Return a copy of a normalized settings object with one key changed. Used by
-// the settings window for live previews without touching the persisted file.
+// Return a copy of a normalized settings object with one key changed, leaving
+// the original untouched.
 function withValue(settings, key, value) {
   var next = normalize(settings)
   next[key] = value

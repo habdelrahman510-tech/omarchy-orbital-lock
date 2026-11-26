@@ -12,12 +12,6 @@ TestCase {
     verify(settings.focusGlow)
     verify(settings.showAuthMethods)
     verify(settings.showPeekPassword)
-    verify(!settings.failureSound)
-    compare(settings.failureSoundPath, "")
-    verify(settings.failurePulse)
-    verify(!settings.crossfade)
-    verify(settings.liveRim)
-    verify(settings.parallax)
     verify(!settings.reducedMotion)
   }
 
@@ -29,12 +23,6 @@ TestCase {
       focusGlow: "false",
       showAuthMethods: "false",
       showPeekPassword: "false",
-      failureSound: "true",
-      failureSoundPath: "  /tmp/denied.oga  ",
-      failurePulse: "false",
-      crossfade: "true",
-      liveRim: "false",
-      parallax: "false",
       reducedMotion: "true"
     })
     verify(!settings.glassPill)
@@ -43,12 +31,6 @@ TestCase {
     verify(!settings.focusGlow)
     verify(!settings.showAuthMethods)
     verify(!settings.showPeekPassword)
-    verify(settings.failureSound)
-    compare(settings.failureSoundPath, "/tmp/denied.oga")
-    verify(!settings.failurePulse)
-    verify(settings.crossfade)
-    verify(!settings.liveRim)
-    verify(!settings.parallax)
     verify(settings.reducedMotion)
   }
 

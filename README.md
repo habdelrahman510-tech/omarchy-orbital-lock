@@ -47,6 +47,19 @@ animation, but authentication, password submission, and power actions remain
 disabled. Do not edit or update lock-plugin QML while the session is actually
 locked.
 
+## Settings window
+
+```bash
+omarchy-shell lock settings
+```
+
+Opens a panel with a real live lock preview and every presentation toggle.
+Changes show in the preview immediately. Save rewrites only this plugin's entry
+in `~/.config/omarchy/shell.json` through a temp file and rename, keeping one
+timestamped backup per save. The command is refused while the session is locked;
+run it again to close the panel. Restart the shell for saved settings to affect
+the real lock surface.
+
 ## Settings
 
 Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
@@ -62,7 +75,20 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
   "showMinuteMotion": true,
   "showPowerActions": true,
   "showMediaControls": true,
-  "identityLabel": ""
+  "identityLabel": "",
+  "glassPill": true,
+  "pillStyle": "pill",
+  "pillOpacity": 0.28,
+  "focusGlow": true,
+  "showAuthMethods": true,
+  "showPeekPassword": true,
+  "failureSound": false,
+  "failureSoundPath": "",
+  "failurePulse": true,
+  "crossfade": false,
+  "liveRim": true,
+  "parallax": true,
+  "reducedMotion": false
 }
 ```
 
@@ -75,6 +101,23 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
 - `showPowerActions`: show reboot and shutdown actions
 - `showMediaControls`: show the now-playing card and playback controls while locked
 - `identityLabel`: custom lower-right label; empty uses the current username
+- `glassPill`: restrained translucent sheen inside the password pill
+- `pillStyle`: `pill`, `rounded`, or `square`
+- `pillOpacity`: `0.05` through `0.85`
+- `focusGlow`: brighten the pill border while the input has focus
+- `showAuthMethods`: show the configured PAM routes beside the identity
+- `showPeekPassword`: show the reveal button and enable `Ctrl+E`
+- `failureSound`: play a sound on a bad key; off by default
+- `failureSoundPath`: custom sound file; empty uses the freedesktop warning
+- `failurePulse`: one-shot expanding ripple on a bad key
+- `crossfade`: 180 ms desktop-to-lock dissolve; off by default
+- `liveRim`: slow accent-coloured pulse on the orbit rim
+- `parallax`: slow overscanned wallpaper drift behind the blur
+- `reducedMotion`: turns off minute motion, rim pulse, parallax, and crossfade
+
+The failure sound uses `pw-play` if present and never changes notification or
+crash settings. The crossfade captures a desktop still before locking and falls
+back to the immediate blurred wallpaper if capture or handoff fails.
 
 Reboot and shutdown require two clicks within five seconds and are available
 only after Wayland confirms that the session is securely covered.

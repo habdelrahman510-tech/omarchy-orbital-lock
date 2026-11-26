@@ -16,6 +16,12 @@ Item {
   property bool failurePulse: true
   property int failurePulseToken: 0
   property real shatterPhase: 0
+  property bool rimPulse: true
+  property color accent: "white"
+
+  readonly property real rimBreath: 0.5 + 0.5 * Math.sin(
+    (currentTime.getSeconds() + currentTime.getMilliseconds() / 1000) * Math.PI / 6
+  )
 
   onFailurePulseTokenChanged: {
     if (failurePulse && !reducedMotion) shatterAnimation.restart()
@@ -42,6 +48,19 @@ Item {
     running: root.authenticating
     easing.type: Easing.InOutSine
     onStopped: root.authBoost = 0
+  }
+
+  // Thin accent rim that breathes with the orbit phase. It sits behind the
+  // clock and only uses theme colours; reduced motion makes it static.
+  Rectangle {
+    anchors.centerIn: parent
+    width: root.minuteRadius * 2
+    height: width
+    radius: width / 2
+    color: "transparent"
+    border.width: Math.max(1, 1.5 * root.u)
+    border.color: root.accent
+    opacity: root.rimPulse ? 0.1 + root.rimBreath * 0.22 : 0
   }
 
   // One-shot ripple along the visible edge of the orbit on a bad key. It is a

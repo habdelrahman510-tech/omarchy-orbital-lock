@@ -33,6 +33,11 @@ Item {
   property string crossfadeFrameUrl: ""
   property bool crossfadeActive: false
   property real crossfadeProgress: 1
+  property real parallaxX: 0
+  property real parallaxY: 0
+
+  readonly property bool parallaxEnabled: !!settings.parallax && !settings.reducedMotion && wallpaperEnabled
+  readonly property bool liveRimEnabled: !!settings.liveRim && !settings.reducedMotion
 
   signal crossfadeOutFinished()
 
@@ -263,15 +268,43 @@ Item {
     anchors.fill: parent
     color: Color.background
 
+    // Overscanned by 12 px so the slow drift never exposes an edge. The decode
+    // size stays pinned to the view size so parallax cannot reload the cached
+    // wallpaper or delay the first locked frame.
     Image {
       id: wallpaper
-      anchors.fill: parent
+      width: parent.width + 12 * root.uiScale
+      height: parent.height + 12 * root.uiScale
+      x: -6 * root.uiScale + (root.parallaxEnabled ? root.parallaxX : 0)
+      y: -6 * root.uiScale + (root.parallaxEnabled ? root.parallaxY : 0)
       source: root.loadBackground && root.wallpaperEnabled ? root.wallpaperUrl : ""
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
       cache: true
-      sourceSize.width: Math.round(width)
-      sourceSize.height: Math.round(height)
+      sourceSize.width: Math.round(root.width)
+      sourceSize.height: Math.round(root.height)
+    }
+
+    NumberAnimation {
+      target: root
+      property: "parallaxX"
+      from: -6 * root.uiScale
+      to: 6 * root.uiScale
+      duration: 24000
+      loops: Animation.Infinite
+      easing.type: Easing.InOutSine
+      running: root.parallaxEnabled && root.visible
+    }
+
+    NumberAnimation {
+      target: root
+      property: "parallaxY"
+      from: 4 * root.uiScale
+      to: -4 * root.uiScale
+      duration: 31000
+      loops: Animation.Infinite
+      easing.type: Easing.InOutSine
+      running: root.parallaxEnabled && root.visible
     }
 
     MultiEffect {
@@ -318,6 +351,8 @@ Item {
       reducedMotion: !!root.settings.reducedMotion
       failurePulse: !!root.settings.failurePulse
       failurePulseToken: root.failurePulseToken
+      rimPulse: root.liveRimEnabled
+      accent: Color.accent
     }
 
     Column {

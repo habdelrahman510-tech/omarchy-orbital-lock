@@ -12,6 +12,14 @@ Item {
   property bool authenticating: false
   property string hourFormat: "12"
   property real authBoost: 0
+  property bool reducedMotion: false
+  property bool failurePulse: true
+  property int failurePulseToken: 0
+  property real shatterPhase: 0
+
+  onFailurePulseTokenChanged: {
+    if (failurePulse && !reducedMotion) shatterAnimation.restart()
+  }
 
   readonly property real u: width / 960
   readonly property real minuteRadius: 305 * u
@@ -34,6 +42,31 @@ Item {
     running: root.authenticating
     easing.type: Easing.InOutSine
     onStopped: root.authBoost = 0
+  }
+
+  // One-shot ripple along the visible edge of the orbit on a bad key. It is a
+  // single expanding ring from the same centre as the rings, not a per-frame
+  // particle system, so it costs nothing once it has finished.
+  Rectangle {
+    anchors.centerIn: parent
+    width: root.minuteRadius * 2 * (0.9 + root.shatterPhase * 0.34)
+    height: width
+    radius: width / 2
+    color: "transparent"
+    border.width: Math.max(1, 3 * root.u * (1 - root.shatterPhase * 0.7))
+    border.color: root.foreground
+    opacity: root.shatterPhase > 0 && root.shatterPhase < 1 ? (1 - root.shatterPhase) * 0.55 : 0
+  }
+
+  NumberAnimation {
+    id: shatterAnimation
+    target: root
+    property: "shatterPhase"
+    from: 0
+    to: 1
+    duration: 620
+    easing.type: Easing.OutCubic
+    onStopped: root.shatterPhase = 0
   }
 
   Item {
@@ -138,7 +171,7 @@ Item {
     anchors.centerIn: parent
     width: root.minuteRadius * 2
     height: width
-    visible: root.showMinuteMotion
+    visible: root.showMinuteMotion && !root.reducedMotion
 
     readonly property real cometAngle: ClockMath.minuteCometAngle(root.currentTime)
     readonly property real satelliteAngle: ClockMath.minuteSatelliteAngle(root.currentTime)

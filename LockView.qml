@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons
 import "ClockMath.js" as ClockMath
@@ -47,6 +48,7 @@ Item {
     ? settings.identityLabel.toUpperCase()
     : String(Quickshell.env("USER") || Quickshell.env("LOGNAME") || "USER").toUpperCase()
   property bool passwordRevealed: false
+  property int failurePulseToken: 0
 
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
@@ -199,6 +201,8 @@ Item {
     if (failureMessage.length > 0) {
       passwordRevealed = false
       failureShake.restart()
+      failurePulseToken += 1
+      if (settings.failureSound) failureSoundProc.play()
     }
   }
   onWidthChanged: updatePillBackdrop()
@@ -208,6 +212,18 @@ Item {
     syncPasswordText()
     updatePillBackdrop()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
+  }
+
+  // Failure sound is strictly opt-in. It never touches the notification
+  // daemon or any crash reporting; if pw-play is missing, this is a no-op.
+  Process {
+    id: failureSoundProc
+
+    function play() {
+      var custom = String(root.settings.failureSoundPath || "")
+      var file = custom.length > 0 ? custom : "/usr/share/sounds/freedesktop/stereo/dialog-warning.oga"
+      exec(["bash", "-c", "command -v pw-play >/dev/null 2>&1 && pw-play --volume 0.6 -- \"$1\"", "pw-play", file])
+    }
   }
 
   Timer {
@@ -289,6 +305,9 @@ Item {
       showMinuteMotion: root.settings.showMinuteMotion
       authenticating: root.authenticatingPassword
       hourFormat: root.settings.hourFormat
+      reducedMotion: !!root.settings.reducedMotion
+      failurePulse: !!root.settings.failurePulse
+      failurePulseToken: root.failurePulseToken
     }
 
     Column {

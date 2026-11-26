@@ -15,6 +15,29 @@ TestCase {
     compare(ClockMath.angularDistance(350, 10), 20)
   }
 
+  function test_minute_motion_angles() {
+    var start = new Date(2026, 7, 26, 15, 30, 0, 0)
+    var quarter = new Date(2026, 7, 26, 15, 30, 15, 0)
+    var half = new Date(2026, 7, 26, 15, 30, 30, 0)
+    var threeQuarter = new Date(2026, 7, 26, 15, 30, 45, 0)
+
+    // The riders sweep the visible arc and back once per minute.
+    compare(ClockMath.minuteCometAngle(start), 35)
+    compare(ClockMath.minuteSatelliteAngle(start), 145)
+    compare(ClockMath.minuteCometAngle(quarter), 90)
+    compare(ClockMath.minuteSatelliteAngle(quarter), 90)
+    compare(ClockMath.minuteCometAngle(half), 145)
+    compare(ClockMath.minuteSatelliteAngle(half), 35)
+    compare(ClockMath.minuteCometDirection(half), -1)
+    compare(ClockMath.minuteCometAngle(threeQuarter), 90)
+    compare(ClockMath.minuteCometDirection(threeQuarter), -1)
+
+    // A full minute must bring both riders back to the same place.
+    var next = new Date(2026, 7, 26, 15, 31, 0, 0)
+    compare(ClockMath.minuteCometAngle(next), 35)
+    compare(ClockMath.minuteSatelliteAngle(next), 145)
+  }
+
   function test_hour_text() {
     compare(ClockMath.hourText(new Date(2026, 7, 26, 0, 0, 0), "24"), "00")
     compare(ClockMath.hourText(new Date(2026, 7, 26, 0, 0, 0), "12"), "12")
@@ -36,6 +59,7 @@ TestCase {
     compare(settings.screenBlankSeconds, 300)
     compare(settings.hourFormat, "24")
     verify(settings.showSecondsRing)
+    verify(settings.showMinuteMotion)
     verify(settings.showPowerActions)
     verify(settings.showMediaControls)
   }
@@ -47,6 +71,7 @@ TestCase {
       screenBlankSeconds: 7200,
       hourFormat: "12",
       showSecondsRing: false,
+      showMinuteMotion: "false",
       showPowerActions: "false",
       showMediaControls: "false",
       identityLabel: "  term node  "
@@ -56,6 +81,7 @@ TestCase {
     compare(settings.screenBlankSeconds, 3600)
     compare(settings.hourFormat, "12")
     verify(!settings.showSecondsRing)
+    verify(!settings.showMinuteMotion)
     verify(!settings.showPowerActions)
     verify(!settings.showMediaControls)
     compare(settings.identityLabel, "term node")

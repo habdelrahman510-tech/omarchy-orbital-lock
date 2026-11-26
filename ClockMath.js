@@ -26,6 +26,30 @@ function visibleEdgeRotation(angle) {
   return Number(angle) + 90
 }
 
+// The orbit center sits just beyond the left screen edge, so a full-lap rider
+// would be invisible for half its journey. Sweep across the visible arc (35 to
+// 145 degrees) and back once a minute instead. The clock readout stays exact.
+function minuteMotionPhase(date) {
+  var value = date instanceof Date ? date : new Date(date)
+  return (value.getSeconds() + value.getMilliseconds() / 1000) / 60
+}
+
+function minuteCometAngle(date) {
+  var phase = minuteMotionPhase(date)
+  var sweep = phase <= 0.5 ? phase * 2 : (1 - phase) * 2
+  return 35 + sweep * 110
+}
+
+function minuteSatelliteAngle(date) {
+  var phase = minuteMotionPhase(date)
+  var sweep = phase <= 0.5 ? 1 - phase * 2 : (phase - 0.5) * 2
+  return 35 + sweep * 110
+}
+
+function minuteCometDirection(date) {
+  return minuteMotionPhase(date) < 0.5 ? 1 : -1
+}
+
 function hourText(date, format) {
   var value = date instanceof Date ? date : new Date(date)
   var hour = value.getHours()

@@ -239,6 +239,7 @@ Item {
       foreground: root.foreground
       muted: root.muted
       showSecondsRing: root.settings.showSecondsRing
+      showMinuteMotion: root.settings.showMinuteMotion
       authenticating: root.authenticatingPassword
       hourFormat: root.settings.hourFormat
     }

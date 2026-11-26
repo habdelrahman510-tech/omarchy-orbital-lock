@@ -24,6 +24,7 @@ function normalize(raw) {
     screenBlankSeconds: clamp(blankSeconds, 5, 3600),
     hourFormat: String(source.hourFormat || "24") === "12" ? "12" : "24",
     showSecondsRing: booleanValue(source.showSecondsRing, true),
+    showMinuteMotion: booleanValue(source.showMinuteMotion, true),
     showPowerActions: booleanValue(source.showPowerActions, true),
     showMediaControls: booleanValue(source.showMediaControls, true),
     identityLabel: String(source.identityLabel || "").trim()

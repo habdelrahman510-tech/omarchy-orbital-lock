@@ -8,6 +8,7 @@ Item {
   property color foreground: "white"
   property color muted: Qt.rgba(1, 1, 1, 0.3)
   property bool showSecondsRing: true
+  property bool showMinuteMotion: true
   property bool authenticating: false
   property string hourFormat: "12"
   property real authBoost: 0
@@ -125,6 +126,63 @@ Item {
           rotation: parent.baseAngle
         }
       }
+    }
+  }
+
+  // The minute ring rotates only 0.1 degrees per second, so its tick marks
+  // read as static. These two riders share its center and sweep across the
+  // visible arc and back once a minute, making the minute orbit visibly alive
+  // without faking the time.
+  Item {
+    id: minuteMotion
+    anchors.centerIn: parent
+    width: root.minuteRadius * 2
+    height: width
+    visible: root.showMinuteMotion
+
+    readonly property real cometAngle: ClockMath.minuteCometAngle(root.currentTime)
+    readonly property real satelliteAngle: ClockMath.minuteSatelliteAngle(root.currentTime)
+    readonly property real direction: ClockMath.minuteCometDirection(root.currentTime)
+    readonly property real dim: root.authenticating ? 0.55 : 1
+
+    Repeater {
+      model: 5
+
+      delegate: Rectangle {
+        required property int index
+        readonly property real angle: minuteMotion.cometAngle - minuteMotion.direction * (index + 1) * 6
+        x: minuteMotion.width / 2 + Math.sin(angle * Math.PI / 180) * root.minuteRadius - width / 2
+        y: minuteMotion.height / 2 - Math.cos(angle * Math.PI / 180) * root.minuteRadius - height / 2
+        width: 3 * root.u
+        height: width
+        radius: width / 2
+        color: root.foreground
+        opacity: Math.max(0, 0.4 - index * 0.075) * minuteMotion.dim
+      }
+    }
+
+    Rectangle {
+      readonly property real angle: minuteMotion.cometAngle
+      x: minuteMotion.width / 2 + Math.sin(angle * Math.PI / 180) * root.minuteRadius - width / 2
+      y: minuteMotion.height / 2 - Math.cos(angle * Math.PI / 180) * root.minuteRadius - height / 2
+      width: 9 * root.u
+      height: width
+      radius: width / 2
+      color: root.foreground
+      opacity: 0.92 * minuteMotion.dim
+    }
+
+    Rectangle {
+      readonly property real angle: minuteMotion.satelliteAngle
+      x: minuteMotion.width / 2 + Math.sin(angle * Math.PI / 180) * root.minuteRadius * 0.86 - width / 2
+      y: minuteMotion.height / 2 - Math.cos(angle * Math.PI / 180) * root.minuteRadius * 0.86 - height / 2
+      width: 6 * root.u
+      height: width
+      radius: width / 2
+      color: "transparent"
+      border.width: Math.max(1, 1.5 * root.u)
+      border.color: root.foreground
+      opacity: 0.5 * minuteMotion.dim
     }
   }
 

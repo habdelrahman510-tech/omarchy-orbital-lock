@@ -3,7 +3,8 @@
 ![Orbital Lock screenshot](orbit-lock.png)
 
 A theme-aware Omarchy 4 lock screen with smoothly rotating minute and second
-rings, an hour readout inside the orbit, and a centered date. It keeps Omarchy's
+rings, a comet-and-satellite animation that makes the minute orbit visibly
+move, an hour readout inside the orbit, and a centered date. It keeps Omarchy's
 native PAM, fingerprint, idle, and Wayland session-lock implementation and
 replaces only the presentation layer.
 
@@ -22,7 +23,7 @@ of qylock's code, fonts, or assets.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/dumidulkdev/omarchy-orbital-lock.git --enable
+omarchy plugin add https://github.com/habdelrahman510-tech/omarchy-orbital-lock.git --enable
 ```
 
 Enabling this plugin disables `omarchy.lock`. Disabling or removing it restores
@@ -58,6 +59,7 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
   "screenBlankSeconds": 300,
   "hourFormat": "24",
   "showSecondsRing": true,
+  "showMinuteMotion": true,
   "showPowerActions": true,
   "showMediaControls": true,
   "identityLabel": ""
@@ -69,6 +71,7 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
 - `screenBlankSeconds`: seconds after locking before displays power off; `5` through `3600` (default: `300`)
 - `hourFormat`: `24` or `12`
 - `showSecondsRing`: show the outer seconds ring
+- `showMinuteMotion`: show the moving minute comet, its fading trail, and the counter-sweeping satellite
 - `showPowerActions`: show reboot and shutdown actions
 - `showMediaControls`: show the now-playing card and playback controls while locked
 - `identityLabel`: custom lower-right label; empty uses the current username

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dumidu.orbital-lock",
   "name": "Orbital Lock",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "author": "Dumidu",
   "description": "A theme-aware orbital lock screen that preserves Omarchy's native PAM and fingerprint authentication.",
   "kinds": [

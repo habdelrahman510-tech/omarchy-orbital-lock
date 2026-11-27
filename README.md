@@ -11,6 +11,11 @@ replaces only the presentation layer.
 When an enrolled fingerprint reader is available, the password pill shows a
 fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 
+Typing gives the pill a slow spring rebound and a soft caret bloom, while the
+orbit answers with a brief comet nudge and a detent tick. Submitting sweeps the
+glass and ramps the rings until authentication settles. `reducedMotion` turns
+all of that into a quiet fade.
+
 While an MPRIS player reports a track, a now-playing card sits under the date
 with title, artist, a progress line, and previous/play-pause/next controls. The
 controls go live once the session is securely locked; the preview shows an inert
@@ -86,7 +91,7 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
 - `pillOpacity`: `0.05` through `0.85`
 - `focusGlow`: brighten the pill border while the input has focus
 - `showPeekPassword`: show the reveal button and enable `Ctrl+E`
-- `reducedMotion`: calm the pill's focus animation
+- `reducedMotion`: calm the focus glow and all input animations
 
 Reboot and shutdown require two clicks within five seconds and are available
 only after Wayland confirms that the session is securely covered.

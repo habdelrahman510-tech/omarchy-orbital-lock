@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.7 — 2026-11-27
+
+- Replaced the per-keystroke border ring with a slow, springy pill rebound: a
+  quick compress, an overshoot, then a long elastic settle. Inserted characters
+  also bloom softly at the caret and lift the glass sheen briefly.
+- Submit now sweeps a narrow highlight across the pill. The orbit answers each
+  keystroke with a decaying comet nudge, a detent tick, and a short trail boost.
+- Authentication is now a ramp that coasts to a stop instead of an endless spin;
+  a failed key gives the orbit a brief reverse kick. `reducedMotion` collapses
+  every input animation to a quiet fade.
+
 ## 0.4.6 — 2026-11-27
 
 - Removed the auth-method badge row permanently, including its `showAuthMethods`

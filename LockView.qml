@@ -30,6 +30,13 @@ Item {
   property var currentTime: new Date()
   property string pendingPowerAction: ""
 
+  // Input feedback tokens. The orbit reads these; the pill owns the timing.
+  property int inputPulseToken: 0
+  property int inputPulseDirection: 1
+  property int submitPulseToken: 0
+  property int failurePulseToken: 0
+  readonly property bool inputMotionEnabled: !settings.reducedMotion
+
   // MPRIS Position is a live getter, not a pushed clock: it must be read on a
   // tick. Snapshot it here so the bar follows the real playback time instead
   // of the sparse positionChanged signals.
@@ -89,6 +96,20 @@ Item {
 
   function alphaColor(colorValue, opacity) {
     return Qt.rgba(colorValue.r, colorValue.g, colorValue.b, opacity)
+  }
+
+  function playInputAnimation(inserted) {
+    if (!root.inputMotionEnabled) return
+    if (inserted) {
+      backspaceAnimation.stop()
+      pressAnimation.restart()
+      caretBloomAnimation.restart()
+      sheenLiftAnimation.restart()
+    } else {
+      pressAnimation.stop()
+      caretBloomAnimation.stop()
+      backspaceAnimation.restart()
+    }
   }
 
   function forcePasswordFocus() {
@@ -178,6 +199,7 @@ Item {
     if (failureMessage.length > 0) {
       passwordRevealed = false
       failureShake.restart()
+      if (root.inputMotionEnabled) failurePulseToken += 1
     }
   }
   Component.onCompleted: {
@@ -264,6 +286,11 @@ Item {
       showMinuteMotion: root.settings.showMinuteMotion
       authenticating: root.authenticatingPassword
       hourFormat: root.settings.hourFormat
+      reducedMotion: !!root.settings.reducedMotion
+      inputPulseToken: root.inputPulseToken
+      inputPulseDirection: root.inputPulseDirection
+      submitPulseToken: root.submitPulseToken
+      failurePulseToken: root.failurePulseToken
     }
 
     Column {
@@ -464,6 +491,8 @@ Item {
         width: parent.width
         height: root.pillHeight
         radius: root.pillRadius
+        clip: true
+        transformOrigin: Item.Center
         color: root.alphaColor(root.surface, root.settings.pillOpacity)
         border.width: Math.max(1, 1.5 * root.uiScale)
         border.color: root.errorState ? Color.lock.borderError : root.alphaColor(root.foreground, root.authenticatingPassword ? 0.55 : 0.2)
@@ -472,14 +501,25 @@ Item {
         // no saturation shifts: it follows the radius exactly and stays quiet.
         Rectangle {
           id: glassLayer
+          property real sheenLift: 0
           anchors.fill: parent
           radius: root.pillRadius
           visible: root.glassEnabled
           border.width: Math.max(1, root.uiScale)
           border.color: root.alphaColor(root.foreground, 0.07)
           gradient: Gradient {
-            GradientStop { position: 0; color: root.alphaColor(root.foreground, 0.055) }
-            GradientStop { position: 1; color: root.alphaColor(root.foreground, 0.012) }
+            GradientStop { position: 0; color: root.alphaColor(root.foreground, 0.055 + glassLayer.sheenLift) }
+            GradientStop { position: 1; color: root.alphaColor(root.foreground, 0.012 + glassLayer.sheenLift * 0.4) }
+          }
+
+          NumberAnimation {
+            id: sheenLiftAnimation
+            target: glassLayer
+            property: "sheenLift"
+            from: 0.045
+            to: 0
+            duration: 260
+            easing.type: Easing.OutCubic
           }
         }
 
@@ -495,35 +535,120 @@ Item {
         }
 
         Rectangle {
-          id: typingPulse
-          anchors.centerIn: parent
-          width: parent.width
-          height: parent.height
-          radius: root.pillRadius
+          id: caretBloom
+          width: 46 * root.uiScale
+          height: 26 * root.uiScale
+          radius: width / 2
+          x: passwordInput.x + passwordInput.cursorRectangle.x - width / 2
+          y: passwordInput.y + passwordInput.cursorRectangle.y - (height - passwordInput.cursorRectangle.height) / 2
           color: "transparent"
-          border.width: Math.max(1, 1.5 * root.uiScale)
-          border.color: root.alphaColor(root.foreground, 0.7)
+          border.width: Math.max(1, root.uiScale)
+          border.color: root.alphaColor(root.foreground, 0.55)
           opacity: 0
-          scale: 0.9
+          scale: 0.55
           transformOrigin: Item.Center
 
           ParallelAnimation {
-            id: typingPulseAnimation
+            id: caretBloomAnimation
             NumberAnimation {
-              target: typingPulse
-              property: "scale"
-              from: 0.9
-              to: 1.16
-              duration: 420
+              target: caretBloom
+              property: "opacity"
+              from: 0.62
+              to: 0
+              duration: 220
               easing.type: Easing.OutCubic
             }
             NumberAnimation {
-              target: typingPulse
-              property: "opacity"
-              from: 0.72
-              to: 0
-              duration: 420
+              target: caretBloom
+              property: "scale"
+              from: 0.55
+              to: 1.25
+              duration: 220
               easing.type: Easing.OutCubic
+            }
+          }
+        }
+
+        // Slow, deliberate spring. The press is quick, the rebound is the
+        // point: overshoot, then settle with a small elastic decay.
+        SequentialAnimation {
+          id: pressAnimation
+          NumberAnimation {
+            target: passwordField
+            property: "scale"
+            to: 0.965
+            duration: 120
+            easing.type: Easing.OutCubic
+          }
+          NumberAnimation {
+            target: passwordField
+            property: "scale"
+            to: 1.014
+            duration: 260
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.6
+          }
+          NumberAnimation {
+            target: passwordField
+            property: "scale"
+            to: 1
+            duration: 320
+            easing.type: Easing.OutElastic
+            easing.amplitude: 1
+            easing.period: 0.42
+          }
+        }
+
+        SequentialAnimation {
+          id: backspaceAnimation
+          NumberAnimation {
+            target: passwordField
+            property: "scale"
+            to: 0.985
+            duration: 90
+            easing.type: Easing.OutCubic
+          }
+          NumberAnimation {
+            target: passwordField
+            property: "scale"
+            to: 1
+            duration: 220
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.3
+          }
+        }
+
+        Rectangle {
+          id: sheenSweep
+          width: parent.width * 0.42
+          height: parent.height
+          radius: root.pillRadius
+          x: -width
+          y: 0
+          opacity: 0
+          gradient: Gradient {
+            GradientStop { position: 0; color: "transparent" }
+            GradientStop { position: 0.5; color: root.alphaColor(root.foreground, 0.14) }
+            GradientStop { position: 1; color: "transparent" }
+          }
+
+          ParallelAnimation {
+            id: sheenSweepAnimation
+            NumberAnimation {
+              target: sheenSweep
+              property: "x"
+              from: -sheenSweep.width
+              to: passwordField.width
+              duration: 300
+              easing.type: Easing.InOutSine
+            }
+            NumberAnimation {
+              target: sheenSweep
+              property: "opacity"
+              from: 0.9
+              to: 0
+              duration: 300
+              easing.type: Easing.InOutSine
             }
           }
         }
@@ -557,8 +682,11 @@ Item {
 
           onTextChanged: {
             if (!root.syncingPasswordText) root.passwordTextEdited(text)
-            if (text.length > passwordInput.lastTextLength && root.inputEnabled && !root.authenticatingPassword) {
-              typingPulseAnimation.restart()
+            var inserted = text.length > passwordInput.lastTextLength
+            if (text.length !== passwordInput.lastTextLength && root.inputEnabled && !root.authenticatingPassword) {
+              root.playInputAnimation(inserted)
+              root.inputPulseDirection = inserted ? 1 : -1
+              root.inputPulseToken += 1
             }
             passwordInput.lastTextLength = text.length
             if (text.length > 0) root.wakeRequested()
@@ -569,7 +697,13 @@ Item {
             var submitted = root.passwordText
             root.passwordTextEdited("")
             root.passwordRevealed = false
-            if (submitted.length > 0) root.submitPassword(submitted)
+            if (submitted.length > 0) {
+              if (root.inputMotionEnabled) {
+                sheenSweepAnimation.restart()
+                root.submitPulseToken += 1
+              }
+              root.submitPassword(submitted)
+            }
           }
 
           Keys.onPressed: function(event) {

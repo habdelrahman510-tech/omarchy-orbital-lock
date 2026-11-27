@@ -14,7 +14,8 @@ fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 Typing gives the pill a slow spring rebound and a soft caret bloom. At the same
 instant the comet glows and emits an expanding halo without ever leaving its
 exact time position. Submitting sweeps the glass and ramps the rings until
-authentication settles. `reducedMotion` turns all of that into a quiet fade.
+authentication settles. These effects are always on; `reducedMotion` remains a
+legacy config key but no longer changes the presentation.
 
 While an MPRIS player reports a track, a now-playing card sits under the date
 with title, artist, a progress line, and previous/play-pause/next controls. The
@@ -91,7 +92,7 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
 - `pillOpacity`: `0.05` through `0.85`
 - `focusGlow`: brighten the pill border while the input has focus
 - `showPeekPassword`: show the reveal button and enable `Ctrl+E`
-- `reducedMotion`: calm the focus glow and all input animations
+- `reducedMotion`: legacy key, retained for existing configs but no longer used
 
 Reboot and shutdown require two clicks within five seconds and are available
 only after Wayland confirms that the session is securely covered.

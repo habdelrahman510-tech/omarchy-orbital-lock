@@ -31,10 +31,10 @@ Item {
   property string pendingPowerAction: ""
 
   // Input feedback tokens. The orbit reads these; the pill owns the timing.
+  // These animations are intentionally always on: reducedMotion is legacy.
   property int inputPulseToken: 0
   property int submitPulseToken: 0
   property int failurePulseToken: 0
-  readonly property bool inputMotionEnabled: !settings.reducedMotion
 
   // MPRIS Position is a live getter, not a pushed clock: it must be read on a
   // tick. Snapshot it here so the bar follows the real playback time instead
@@ -60,8 +60,8 @@ Item {
 
   // Glass pill. A restrained sheen lives inside the pill's own radius; it does
   // not sample the wallpaper or shift its colour.
-  readonly property bool glassEnabled: !!settings.glassPill && !settings.reducedMotion && wallpaperEnabled
-  readonly property bool focusGlowEnabled: !!settings.focusGlow && !settings.reducedMotion
+  readonly property bool glassEnabled: !!settings.glassPill && wallpaperEnabled
+  readonly property bool focusGlowEnabled: !!settings.focusGlow
   readonly property real pillHeight: 62 * uiScale
   readonly property real passwordRightInset: (settings.showPeekPassword ? 58 : 28) * uiScale
   readonly property real pillRadius: settings.pillStyle === "square"
@@ -98,7 +98,6 @@ Item {
   }
 
   function playInputAnimation(inserted) {
-    if (!root.inputMotionEnabled) return
     if (inserted) {
       backspaceAnimation.stop()
       pressAnimation.restart()
@@ -198,7 +197,7 @@ Item {
     if (failureMessage.length > 0) {
       passwordRevealed = false
       failureShake.restart()
-      if (root.inputMotionEnabled) failurePulseToken += 1
+      failurePulseToken += 1
     }
   }
   Component.onCompleted: {
@@ -285,7 +284,6 @@ Item {
       showMinuteMotion: root.settings.showMinuteMotion
       authenticating: root.authenticatingPassword
       hourFormat: root.settings.hourFormat
-      reducedMotion: !!root.settings.reducedMotion
       inputPulseToken: root.inputPulseToken
       submitPulseToken: root.submitPulseToken
       failurePulseToken: root.failurePulseToken
@@ -695,10 +693,8 @@ Item {
             root.passwordTextEdited("")
             root.passwordRevealed = false
             if (submitted.length > 0) {
-              if (root.inputMotionEnabled) {
-                sheenSweepAnimation.restart()
-                root.submitPulseToken += 1
-              }
+              sheenSweepAnimation.restart()
+              root.submitPulseToken += 1
               root.submitPassword(submitted)
             }
           }

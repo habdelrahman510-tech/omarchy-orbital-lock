@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.10 — 2026-11-27
+
+- Made the full presentation set permanent: glass sheen, focus glow, pill
+  rebound, caret bloom, sheen sweep, submit ring, auth ramp, and the comet's
+  simultaneous glow-and-emit no longer consult `reducedMotion`.
+- `reducedMotion` is still parsed for existing configs but is now a legacy key
+  with no visual effect.
+
 ## 0.4.9 — 2026-11-27
 
 - Removed all positional motion from the orbital keystroke feedback. The comet

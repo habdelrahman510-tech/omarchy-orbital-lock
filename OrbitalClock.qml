@@ -11,10 +11,10 @@ Item {
   property bool showMinuteMotion: true
   property bool authenticating: false
   property string hourFormat: "12"
-  property bool reducedMotion: false
 
   // Input feedback. Tokens are bumped by the lock view; the clock never reads
   // or stores credentials, it only reacts to the fact that input happened.
+  // Glow, emit, submit, and auth motion are always on; reducedMotion is legacy.
   property int inputPulseToken: 0
   property int submitPulseToken: 0
   property int failurePulseToken: 0
@@ -37,10 +37,6 @@ Item {
   // Authentication is a ramp, not an endless spin. The timer keeps advancing
   // while the ramp decays so the rings coast to a stop instead of snapping.
   onAuthenticatingChanged: {
-    if (root.reducedMotion) {
-      root.authRamp = 0
-      return
-    }
     if (root.authenticating) {
       authRampDown.stop()
       authRampUp.restart()
@@ -74,14 +70,13 @@ Item {
     repeat: true
     running: root.authenticating || root.authRamp > 0.001
     onTriggered: {
-      if (root.reducedMotion) return
       var speed = 0.28 + root.authRamp
       root.authPhase = (root.authPhase + speed) % 360
     }
   }
 
   onInputPulseTokenChanged: {
-    if (root.reducedMotion || root.inputPulseToken === 0) return
+    if (root.inputPulseToken === 0) return
     glowPulseAnimation.stop()
     root.inputGlow = 1
     root.emitScale = 0.6
@@ -112,7 +107,7 @@ Item {
   }
 
   onSubmitPulseTokenChanged: {
-    if (root.reducedMotion || root.submitPulseToken === 0) return
+    if (root.submitPulseToken === 0) return
     submitRingAnimation.restart()
   }
 
@@ -128,7 +123,7 @@ Item {
   }
 
   onFailurePulseTokenChanged: {
-    if (root.reducedMotion || root.failurePulseToken === 0) return
+    if (root.failurePulseToken === 0) return
     glowPulseAnimation.stop()
     root.inputGlow = 1
     root.emitScale = 0.4

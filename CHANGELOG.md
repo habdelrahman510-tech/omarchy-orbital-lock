@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 — 2026-11-27
+
+- Relabelled the password auth-method badge from "KEY" to "ACCESS".
+
 ## 0.4.1 — 2026-11-26
 
 - Reverted the failure sound and orbit ripple, desktop crossfade, rim pulse and

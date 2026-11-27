@@ -452,7 +452,7 @@ Item {
 
         Text {
           visible: root.passwordPamConfigured
-          text: "KEY"
+          text: "ACCESS"
           color: root.muted
           font.family: Style.font.family
           font.pixelSize: 9 * root.uiScale

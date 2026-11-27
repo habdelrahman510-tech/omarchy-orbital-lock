@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.9 — 2026-11-27
+
+- Removed all positional motion from the orbital keystroke feedback. The comet
+  now stays on its exact time position and simply glows while emitting an
+  expanding halo at the same instant the pill pulses. Failed keys use the same
+  simultaneous glow-and-emit feedback.
+
 ## 0.4.8 — 2026-11-27
 
 - Corrected the orbital pulse: every keystroke — including backspace — and a

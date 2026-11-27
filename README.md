@@ -11,10 +11,10 @@ replaces only the presentation layer.
 When an enrolled fingerprint reader is available, the password pill shows a
 fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 
-Typing gives the pill a slow spring rebound and a soft caret bloom, while the
-orbit answers with a brief comet nudge and a detent tick. Submitting sweeps the
-glass and ramps the rings until authentication settles. `reducedMotion` turns
-all of that into a quiet fade.
+Typing gives the pill a slow spring rebound and a soft caret bloom. At the same
+instant the comet glows and emits an expanding halo without ever leaving its
+exact time position. Submitting sweeps the glass and ramps the rings until
+authentication settles. `reducedMotion` turns all of that into a quiet fade.
 
 While an MPRIS player reports a track, a now-playing card sits under the date
 with title, artist, a progress line, and previous/play-pause/next controls. The

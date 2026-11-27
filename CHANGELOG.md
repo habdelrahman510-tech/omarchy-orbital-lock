@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 — 2026-11-27
+
+- Nudged the auth-method badge row slightly left so it sits more comfortably
+  below the identity label.
+
 ## 0.4.2 — 2026-11-27
 
 - Relabelled the password auth-method badge from "KEY" to "ACCESS".

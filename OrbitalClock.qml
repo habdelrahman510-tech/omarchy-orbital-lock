@@ -16,7 +16,6 @@ Item {
   // Input feedback. Tokens are bumped by the lock view; the clock never reads
   // or stores credentials, it only reacts to the fact that input happened.
   property int inputPulseToken: 0
-  property int inputPulseDirection: 1
   property int submitPulseToken: 0
   property int failurePulseToken: 0
   property real inputKick: 0
@@ -85,28 +84,64 @@ Item {
     if (root.reducedMotion || root.inputPulseToken === 0) return
     inputKickAnimation.stop()
     energyDown.stop()
-    root.inputKick = 1.5 * root.inputPulseDirection
+    root.inputKick = 1.8
     root.tickEnergy = 1
     inputKickAnimation.restart()
     energyDown.restart()
   }
 
-  NumberAnimation {
+  // Same 120 / 260 / 320 cadence as the pill rebound. Every step stays
+  // positive: the comet always surges forward and glides home, never reverses.
+  SequentialAnimation {
     id: inputKickAnimation
-    target: root
-    property: "inputKick"
-    to: 0
-    duration: 320
-    easing.type: Easing.OutCubic
+
+    NumberAnimation {
+      target: root
+      property: "inputKick"
+      to: 0.7
+      duration: 120
+      easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+      target: root
+      property: "inputKick"
+      to: 0.22
+      duration: 260
+      easing.type: Easing.OutSine
+    }
+    NumberAnimation {
+      target: root
+      property: "inputKick"
+      to: 0
+      duration: 320
+      easing.type: Easing.OutSine
+    }
   }
 
-  NumberAnimation {
+  SequentialAnimation {
     id: energyDown
-    target: root
-    property: "tickEnergy"
-    to: 0
-    duration: 640
-    easing.type: Easing.OutCubic
+
+    NumberAnimation {
+      target: root
+      property: "tickEnergy"
+      to: 0.7
+      duration: 120
+      easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+      target: root
+      property: "tickEnergy"
+      to: 0.3
+      duration: 260
+      easing.type: Easing.OutSine
+    }
+    NumberAnimation {
+      target: root
+      property: "tickEnergy"
+      to: 0
+      duration: 320
+      easing.type: Easing.OutSine
+    }
   }
 
   onSubmitPulseTokenChanged: {
@@ -129,18 +164,37 @@ Item {
     if (root.reducedMotion || root.failurePulseToken === 0) return
     inputKickAnimation.stop()
     failKickAnimation.stop()
-    root.inputKick = -2.5
+    root.inputKick = 2.4
+    root.tickEnergy = 1
     failKickAnimation.restart()
+    energyDown.restart()
   }
 
-  NumberAnimation {
+  // A failed key gets the same forward surge, just with more weight to it.
+  SequentialAnimation {
     id: failKickAnimation
-    target: root
-    property: "inputKick"
-    to: 0
-    duration: 420
-    easing.type: Easing.OutBack
-    easing.overshoot: 1.2
+
+    NumberAnimation {
+      target: root
+      property: "inputKick"
+      to: 1
+      duration: 120
+      easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+      target: root
+      property: "inputKick"
+      to: 0.35
+      duration: 260
+      easing.type: Easing.OutSine
+    }
+    NumberAnimation {
+      target: root
+      property: "inputKick"
+      to: 0
+      duration: 320
+      easing.type: Easing.OutSine
+    }
   }
 
   Item {

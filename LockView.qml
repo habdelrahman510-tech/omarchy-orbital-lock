@@ -32,7 +32,6 @@ Item {
 
   // Input feedback tokens. The orbit reads these; the pill owns the timing.
   property int inputPulseToken: 0
-  property int inputPulseDirection: 1
   property int submitPulseToken: 0
   property int failurePulseToken: 0
   readonly property bool inputMotionEnabled: !settings.reducedMotion
@@ -288,7 +287,6 @@ Item {
       hourFormat: root.settings.hourFormat
       reducedMotion: !!root.settings.reducedMotion
       inputPulseToken: root.inputPulseToken
-      inputPulseDirection: root.inputPulseDirection
       submitPulseToken: root.submitPulseToken
       failurePulseToken: root.failurePulseToken
     }
@@ -685,7 +683,6 @@ Item {
             var inserted = text.length > passwordInput.lastTextLength
             if (text.length !== passwordInput.lastTextLength && root.inputEnabled && !root.authenticatingPassword) {
               root.playInputAnimation(inserted)
-              root.inputPulseDirection = inserted ? 1 : -1
               root.inputPulseToken += 1
             }
             passwordInput.lastTextLength = text.length

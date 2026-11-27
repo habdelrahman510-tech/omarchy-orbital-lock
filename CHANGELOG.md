@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.8 — 2026-11-27
+
+- Corrected the orbital pulse: every keystroke — including backspace — and a
+  failed key now surge in the same forward direction. The motion follows the
+  pill's exact 120 / 260 / 320 ms rhythm and never crosses back through zero.
+
 ## 0.4.7 — 2026-11-27
 
 - Replaced the per-keystroke border ring with a slow, springy pill rebound: a

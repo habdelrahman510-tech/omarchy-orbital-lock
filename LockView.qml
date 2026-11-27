@@ -445,49 +445,6 @@ Item {
         horizontalAlignment: Text.AlignRight
       }
 
-      Row {
-        anchors.left: parent.left
-        anchors.leftMargin: parent.width - sessionStatusText.implicitWidth
-        spacing: 14 * root.uiScale
-        visible: !!root.settings.showAuthMethods
-
-        Text {
-          visible: root.passwordPamConfigured
-          text: "ACCESS"
-          color: root.muted
-          font.family: Style.font.family
-          font.pixelSize: 9 * root.uiScale
-          font.letterSpacing: 2 * root.uiScale
-        }
-
-        Text {
-          visible: root.fingerprintConfigured
-          text: "TOUCH"
-          color: root.muted
-          font.family: Style.font.family
-          font.pixelSize: 9 * root.uiScale
-          font.letterSpacing: 2 * root.uiScale
-        }
-
-        Text {
-          visible: root.fido2Configured
-          text: "FIDO2"
-          color: root.muted
-          font.family: Style.font.family
-          font.pixelSize: 9 * root.uiScale
-          font.letterSpacing: 2 * root.uiScale
-        }
-
-        Text {
-          visible: root.faceConfigured
-          text: "FACE"
-          color: root.muted
-          font.family: Style.font.family
-          font.pixelSize: 9 * root.uiScale
-          font.letterSpacing: 2 * root.uiScale
-        }
-      }
-
       Text {
         width: parent.width
         visible: root.fingerprintConfigured
@@ -736,7 +693,6 @@ Item {
       }
 
       Text {
-        id: sessionStatusText
         width: parent.width
         text: root.powerFailureMessage.length > 0 ? root.powerFailureMessage.toUpperCase() : "SESSION LOCKED"
         color: root.powerFailureMessage.length > 0 ? Color.lock.textError : root.muted

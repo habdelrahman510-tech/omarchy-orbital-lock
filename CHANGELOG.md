@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6 — 2026-11-27
+
+- Removed the auth-method badge row permanently, including its `showAuthMethods`
+  setting. Password peek, the glass pill, and focus glow remain.
+
 ## 0.4.5 — 2026-11-27
 
 - Aligned the auth-method badge row's start with the "SESSION LOCKED" status

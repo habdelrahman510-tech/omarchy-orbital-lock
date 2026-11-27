@@ -67,7 +67,6 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
   "pillStyle": "pill",
   "pillOpacity": 0.28,
   "focusGlow": true,
-  "showAuthMethods": true,
   "showPeekPassword": true,
   "reducedMotion": false
 }
@@ -86,7 +85,6 @@ Settings live inline with the plugin entry in `~/.config/omarchy/shell.json`:
 - `pillStyle`: `pill`, `rounded`, or `square`
 - `pillOpacity`: `0.05` through `0.85`
 - `focusGlow`: brighten the pill border while the input has focus
-- `showAuthMethods`: show the configured PAM routes beside the identity
 - `showPeekPassword`: show the reveal button and enable `Ctrl+E`
 - `reducedMotion`: calm the pill's focus animation
 

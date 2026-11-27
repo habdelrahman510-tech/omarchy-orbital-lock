@@ -39,12 +39,11 @@ function normalize(raw) {
     showMediaControls: booleanValue(source.showMediaControls, true),
     identityLabel: String(source.identityLabel || "").trim(),
 
-    // Glass pill and auth affordances.
+    // Glass pill and password peek.
     glassPill: booleanValue(source.glassPill, true),
     pillStyle: enumValue(source.pillStyle, ["pill", "rounded", "square"], "pill"),
     pillOpacity: clamp(pillOpacity, 0.05, 0.85),
     focusGlow: booleanValue(source.focusGlow, true),
-    showAuthMethods: booleanValue(source.showAuthMethods, true),
     showPeekPassword: booleanValue(source.showPeekPassword, true),
 
     // Keeps the pill's focus animation calm for users who ask for less motion.

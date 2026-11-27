@@ -10,7 +10,6 @@ TestCase {
     compare(settings.pillStyle, "pill")
     compare(settings.pillOpacity, 0.28)
     verify(settings.focusGlow)
-    verify(settings.showAuthMethods)
     verify(settings.showPeekPassword)
     verify(!settings.reducedMotion)
   }
@@ -21,7 +20,6 @@ TestCase {
       pillStyle: "nuclear",
       pillOpacity: 9,
       focusGlow: "false",
-      showAuthMethods: "false",
       showPeekPassword: "false",
       reducedMotion: "true"
     })
@@ -29,7 +27,6 @@ TestCase {
     compare(settings.pillStyle, "pill")
     compare(settings.pillOpacity, 0.85)
     verify(!settings.focusGlow)
-    verify(!settings.showAuthMethods)
     verify(!settings.showPeekPassword)
     verify(settings.reducedMotion)
   }

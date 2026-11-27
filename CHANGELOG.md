@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4 — 2026-11-27
+
+- Restored right-edge alignment of the auth-method badge row with the
+  right-aligned machine name.
+
 ## 0.4.3 — 2026-11-27
 
 - Nudged the auth-method badge row slightly left so it sits more comfortably

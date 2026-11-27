@@ -447,7 +447,6 @@ Item {
 
       Row {
         anchors.right: parent.right
-        anchors.rightMargin: 16 * root.uiScale
         spacing: 14 * root.uiScale
         visible: !!root.settings.showAuthMethods
 

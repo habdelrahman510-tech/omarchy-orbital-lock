@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5 — 2026-11-27
+
+- Aligned the auth-method badge row's start with the "SESSION LOCKED" status
+  line instead of the column's right edge.
+
 ## 0.4.4 — 2026-11-27
 
 - Restored right-edge alignment of the auth-method badge row with the

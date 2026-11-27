@@ -446,7 +446,8 @@ Item {
       }
 
       Row {
-        anchors.right: parent.right
+        anchors.left: parent.left
+        anchors.leftMargin: parent.width - sessionStatusText.implicitWidth
         spacing: 14 * root.uiScale
         visible: !!root.settings.showAuthMethods
 
@@ -735,6 +736,7 @@ Item {
       }
 
       Text {
+        id: sessionStatusText
         width: parent.width
         text: root.powerFailureMessage.length > 0 ? root.powerFailureMessage.toUpperCase() : "SESSION LOCKED"
         color: root.powerFailureMessage.length > 0 ? Color.lock.textError : root.muted

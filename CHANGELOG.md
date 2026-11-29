@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.11 — 2026-11-29
+
+- A wrong password no longer coasts the rings around the orbit. The auth ramp
+  is cancelled on failure and `authPhase` stays fixed.
+- Instead, the comet's halo contracts back into it over 420 ms while the comet
+  brightens, then the glow fades over 700 ms. The pill shake and error border
+  remain; a successful authentication still gets the usual coast.
+
 ## 0.4.10 — 2026-11-27
 
 - Made the full presentation set permanent: glass sheen, focus glow, pill

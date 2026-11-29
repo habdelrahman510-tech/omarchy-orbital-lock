@@ -35,6 +35,8 @@ Item {
   property int inputPulseToken: 0
   property int submitPulseToken: 0
   property int failurePulseToken: 0
+  // A wrong key suppresses the success coast so the rings hold perfectly still.
+  property bool authCoastEnabled: true
 
   // MPRIS Position is a live getter, not a pushed clock: it must be read on a
   // tick. Snapshot it here so the bar follows the real playback time instead
@@ -198,6 +200,9 @@ Item {
       passwordRevealed = false
       failureShake.restart()
       failurePulseToken += 1
+      authCoastEnabled = false
+    } else {
+      authCoastEnabled = true
     }
   }
   Component.onCompleted: {
@@ -287,6 +292,7 @@ Item {
       inputPulseToken: root.inputPulseToken
       submitPulseToken: root.submitPulseToken
       failurePulseToken: root.failurePulseToken
+      authCoastEnabled: root.authCoastEnabled
     }
 
     Column {

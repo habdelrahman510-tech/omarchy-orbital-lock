@@ -23,6 +23,7 @@ Item {
   property real submitRing: 0
   property real authRamp: 0
   property real authPhase: 0
+  property bool authCoastEnabled: true
 
   readonly property real u: width / 960
   readonly property real minuteRadius: 305 * u
@@ -36,14 +37,26 @@ Item {
 
   // Authentication is a ramp, not an endless spin. The timer keeps advancing
   // while the ramp decays so the rings coast to a stop instead of snapping.
+  // A wrong key clears authCoastEnabled, so the rings hold still instead.
   onAuthenticatingChanged: {
     if (root.authenticating) {
       authRampDown.stop()
       authRampUp.restart()
-    } else {
+    } else if (root.authCoastEnabled) {
       authRampUp.stop()
       authRampDown.restart()
+    } else {
+      authRampUp.stop()
+      authRampDown.stop()
+      root.authRamp = 0
     }
+  }
+
+  onAuthCoastEnabledChanged: {
+    if (root.authCoastEnabled) return
+    authRampUp.stop()
+    authRampDown.stop()
+    root.authRamp = 0
   }
 
   NumberAnimation {
@@ -68,7 +81,7 @@ Item {
     id: authTimer
     interval: 16
     repeat: true
-    running: root.authenticating || root.authRamp > 0.001
+    running: root.authenticating || (root.authCoastEnabled && root.authRamp > 0.001)
     onTriggered: {
       var speed = 0.28 + root.authRamp
       root.authPhase = (root.authPhase + speed) % 360
@@ -78,6 +91,7 @@ Item {
   onInputPulseTokenChanged: {
     if (root.inputPulseToken === 0) return
     glowPulseAnimation.stop()
+    inhaleAnimation.stop()
     root.inputGlow = 1
     root.emitScale = 0.6
     glowPulseAnimation.restart()
@@ -125,9 +139,33 @@ Item {
   onFailurePulseTokenChanged: {
     if (root.failurePulseToken === 0) return
     glowPulseAnimation.stop()
+    inhaleAnimation.stop()
     root.inputGlow = 1
-    root.emitScale = 0.4
-    glowPulseAnimation.restart()
+    root.emitScale = 2.2
+    inhaleAnimation.restart()
+  }
+
+  // A wrong key draws the halo back into the comet. No authPhase movement:
+  // the rings hold still while the comet brightens, then the glow fades.
+  ParallelAnimation {
+    id: inhaleAnimation
+
+    NumberAnimation {
+      target: root
+      property: "emitScale"
+      from: 2.2
+      to: 0.5
+      duration: 420
+      easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+      target: root
+      property: "inputGlow"
+      from: 1
+      to: 0
+      duration: 700
+      easing.type: Easing.OutCubic
+    }
   }
 
   Item {

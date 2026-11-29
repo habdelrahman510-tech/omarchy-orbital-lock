@@ -14,8 +14,10 @@ fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 Typing gives the pill a slow spring rebound and a soft caret bloom. At the same
 instant the comet glows and emits an expanding halo without ever leaving its
 exact time position. Submitting sweeps the glass and ramps the rings until
-authentication settles. These effects are always on; `reducedMotion` remains a
-legacy config key but no longer changes the presentation.
+authentication settles. A wrong password keeps the pill shake and error border,
+but the rings hold still: the comet's halo contracts back into it while the
+comet brightens, then fades. These effects are always on; `reducedMotion`
+remains a legacy config key but no longer changes the presentation.
 
 While an MPRIS player reports a track, a now-playing card sits under the date
 with title, artist, a progress line, and previous/play-pause/next controls. The

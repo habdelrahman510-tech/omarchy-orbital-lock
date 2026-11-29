@@ -19,6 +19,12 @@ but the rings hold still: the comet's halo contracts back into it while the
 comet brightens, then fades. These effects are always on; `reducedMotion`
 remains a legacy config key but no longer changes the presentation.
 
+Five wrong passwords trigger a five-minute lockout that blocks password and
+fingerprint input. Every further group of five wrong attempts adds five minutes
+to the lockout: 5 failures = 5 minutes, 10 = 10 minutes, 15 = 15 minutes, and so
+on. The counter and countdown reset on unlock. This is lock-screen only; system
+PAM is unchanged.
+
 While an MPRIS player reports a track, a now-playing card sits under the date
 with title, artist, a progress line, and previous/play-pause/next controls. The
 controls go live once the session is securely locked; the preview shows an inert

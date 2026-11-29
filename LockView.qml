@@ -17,6 +17,7 @@ Item {
   property bool fingerprintAuthenticating: false
   property bool authenticatingPassword: false
   property string failureMessage: ""
+  property string lockoutMessage: ""
   property int failedAttempts: 0
   property bool inputEnabled: true
   property bool loadBackground: true
@@ -57,7 +58,7 @@ Item {
   property bool passwordRevealed: false
 
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
-  readonly property bool errorState: failureMessage.length > 0
+  readonly property bool errorState: failureMessage.length > 0 || lockoutMessage.length > 0
   readonly property bool fingerprintReading: fingerprintConfigured && fingerprintAuthenticating && !authenticatingPassword
 
   // Glass pill. A restrained sheen lives inside the pill's own radius; it does
@@ -204,6 +205,9 @@ Item {
     } else {
       authCoastEnabled = true
     }
+  }
+  onLockoutMessageChanged: {
+    if (lockoutMessage.length > 0) passwordRevealed = false
   }
   Component.onCompleted: {
     syncPasswordText()
@@ -813,7 +817,10 @@ Item {
 
         Text {
           anchors.fill: passwordInput
-          text: root.previewMode ? "LOCK PREVIEW" : (root.authenticatingPassword ? "CHECKING KEY" : (root.failureMessage.length > 0 ? root.failureMessage.toUpperCase() : "Waiting For you, Master"))
+          text: root.previewMode ? "LOCK PREVIEW"
+            : (root.authenticatingPassword ? "CHECKING KEY"
+            : (root.lockoutMessage.length > 0 ? root.lockoutMessage.toUpperCase()
+            : (root.failureMessage.length > 0 ? root.failureMessage.toUpperCase() : "Waiting For you, Master")))
           visible: passwordInput.text.length === 0
           color: root.errorState ? Color.lock.textError : root.muted
           font.family: Style.font.family

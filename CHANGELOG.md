@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.12 — 2026-11-29
+
+- Added an escalating lock-screen lockout for wrong passwords. Five failures
+  block input for five minutes; every further group of five failures adds five
+  minutes to the lockout.
+- During lockout the pill shows a live countdown and both password and
+  fingerprint submission are blocked. The counter and countdown reset on unlock.
+- This is lock-screen only; system PAM configuration is untouched.
+
 ## 0.4.11 — 2026-11-29
 
 - A wrong password no longer coasts the rings around the orbit. The auth ramp

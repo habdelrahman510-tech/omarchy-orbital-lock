@@ -5,6 +5,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import "Config.js" as PluginConfig
+import "Lockout.js" as Lockout
 
 Item {
   id: root
@@ -37,6 +38,10 @@ Item {
   property string pendingPassword: ""
   property string failureMessage: ""
   property int failedAttempts: 0
+  property double lockoutUntil: 0
+  property int lockoutRemaining: 0
+  property string lockoutMessage: ""
+  readonly property bool lockedOut: lockoutRemaining > 0
   property string backgroundPath: ""
   property string backgroundSignature: ""
   property int backgroundVersion: 0
@@ -173,11 +178,44 @@ Item {
     console.log("omarchy lock " + lastEventAt + " " + event)
   }
 
+  function formatLockoutTime(seconds) {
+    return Lockout.formatTime(seconds)
+  }
+
+  function refreshLockoutRemaining() {
+    var remaining = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000))
+    if (remaining === lockoutRemaining) return
+
+    lockoutRemaining = remaining
+    if (remaining === 0) {
+      lockoutUntil = 0
+      lockoutMessage = ""
+      failureMessage = ""
+      logEvent("lockout: cleared")
+      return
+    }
+    lockoutMessage = "LOCKED OUT " + formatLockoutTime(remaining)
+  }
+
+  // Every fifth wrong key adds five minutes: 5 -> 5m, 10 -> 10m, 15 -> 15m.
+  function startLockout(minutes) {
+    lockoutUntil = Date.now() + minutes * 60000
+    lockoutRemaining = minutes * 60
+    lockoutMessage = "LOCKED OUT " + formatLockoutTime(lockoutRemaining)
+    if (fingerprintPam.active) fingerprintPam.abort()
+    logEvent("lockout: " + minutes + "m")
+    lockoutTicker.restart()
+  }
+
   function resetAuthenticationState() {
     enteredPassword = ""
     pendingPassword = ""
     failureMessage = ""
     failedAttempts = 0
+    lockoutUntil = 0
+    lockoutRemaining = 0
+    lockoutMessage = ""
+    lockoutTicker.stop()
     authenticatingPassword = false
     fingerprintAuthenticating = false
     fingerprintRetryTimer.stop()
@@ -235,7 +273,7 @@ Item {
 
   function submitPassword(value) {
     var password = String(value || "")
-    if (!lockRequested || authenticatingPassword || password.length === 0) return
+    if (!lockRequested || authenticatingPassword || password.length === 0 || lockedOut) return
 
     runWake()
     pendingPassword = password
@@ -263,11 +301,13 @@ Item {
     pendingPassword = ""
     failedAttempts += 1
     failureMessage = "Authentication failed (" + failedAttempts + ")"
+    var minutes = Lockout.minutesForAttempts(failedAttempts)
+    if (minutes > 0) startLockout(minutes)
     runWake()
   }
 
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured) return
+    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || lockedOut) return
     if (fingerprintPam.active || fingerprintAuthenticating) return
 
     fingerprintAuthenticating = true
@@ -336,8 +376,9 @@ Item {
         fingerprintAuthenticating: root.fingerprintAuthenticating
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
+        lockoutMessage: root.lockoutMessage
         failedAttempts: root.failedAttempts
-        inputEnabled: root.lockRequested
+        inputEnabled: root.lockRequested && !root.lockedOut
         loadBackground: root.locked
         passwordText: root.enteredPassword
         settings: root.viewSettings
@@ -435,6 +476,16 @@ Item {
     interval: 250
     repeat: false
     onTriggered: root.startFingerprint()
+  }
+
+  // Counts down a wrong-password lockout. The view reads lockoutMessage and
+  // submissions stay blocked until this reaches zero.
+  Timer {
+    id: lockoutTicker
+    interval: 1000
+    repeat: true
+    running: root.lockedOut
+    onTriggered: root.refreshLockoutRemaining()
   }
 
   // Re-ask for the background while a theme swap finishes writing its files.

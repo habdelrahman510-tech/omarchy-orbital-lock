@@ -33,6 +33,14 @@ Item {
   property bool fingerprintConfigured: false
   property bool fido2Configured: false
   property bool faceConfigured: false
+  property bool faceAuthenticating: false
+  property string faceState: "idle"
+  property string faceLive: ""
+  property int faceFailures: 0
+  property double faceLockedAt: 0
+  property double faceStartedAt: 0
+  property double faceEndedAt: 0
+  readonly property bool faceAvailable: faceConfigured
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
@@ -55,7 +63,7 @@ Item {
   property string powerFailureMessage: ""
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
-  readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
+  readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating || faceAuthenticating
 
   function refreshViewSettings() {
     var entry = {}
@@ -219,6 +227,14 @@ Item {
     authenticatingPassword = false
     fingerprintAuthenticating = false
     fingerprintRetryTimer.stop()
+    faceAuthenticating = false
+    faceState = "idle"
+    faceLive = ""
+    faceFailures = 0
+    faceLockedAt = 0
+    faceSuccessTimer.stop()
+    faceIdleTimer.stop()
+    if (facePam.active) facePam.abort()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -231,6 +247,7 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
+    faceLockedAt = Date.now()
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -238,6 +255,7 @@ Item {
     Qt.callLater(function() {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      root.refreshFaceStatus()
     })
 
     return true
@@ -327,6 +345,79 @@ Item {
     }
   }
 
+  function refreshFaceStatus() {
+    if (!faceCheckProc.running) faceCheckProc.running = true
+  }
+
+  // Pointer movement, typing, or a click on the glyph starts a scan. A lock
+  // just asked for stays locked while you are still sitting there, so the
+  // first moments after locking are ignored.
+  function faceWake() {
+    if (!lockRequested || !sessionLock.secure || !faceAvailable) return
+    if (facePam.active || faceAuthenticating || faceState === "success") return
+    var now = Date.now()
+    if (now - faceLockedAt < 1500) return
+    if (now - faceEndedAt < 1200) return
+    startFace()
+  }
+
+  function startFace() {
+    if (!lockRequested || !sessionLock.secure || !faceAvailable) return
+    if (facePam.active || faceAuthenticating || faceState === "success") return
+    faceIdleTimer.stop()
+    faceLive = ""
+    faceStartedAt = Date.now()
+    faceAuthenticating = true
+    faceState = "scanning"
+    if (!facePam.start()) {
+      faceAuthenticating = false
+      faceState = "idle"
+      faceEndedAt = Date.now()
+    }
+  }
+
+  // PAM says yes or no. The engine's status file distinguishes a real face
+  // mismatch from attention checks, head turns, and a camera that is absent.
+  function readFaceOutcome() {
+    faceStatusFile.reload()
+    try {
+      var status = JSON.parse(String(faceStatusFile.text() || "{}"))
+      if (status.service !== "lock") return ""
+      var at = Number(status.at) * 1000
+      if (!isFinite(at) || at < faceStartedAt - 2000) return ""
+
+      var raw = String(status.state || "")
+      if (raw === "failure" || raw === "fail") return "failure"
+      if (raw === "locked-out" || raw.indexOf("unavailable") === 0) return "unavailable"
+      if (raw === "attention") return "attention"
+    } catch (e) {}
+    return ""
+  }
+
+  function handleFaceFinished(result) {
+    faceAuthenticating = false
+    faceEndedAt = Date.now()
+    faceLive = ""
+    if (!lockRequested) return
+
+    if (result === PamResult.Success) {
+      faceState = "success"
+      faceSuccessTimer.restart()
+      return
+    }
+
+    var outcome = readFaceOutcome()
+    if (outcome === "failure") {
+      faceFailures += 1
+      faceState = "failure"
+      faceIdleTimer.restart()
+    } else if (outcome === "unavailable" || outcome === "attention") {
+      faceState = outcome
+    } else {
+      faceState = "idle"
+    }
+  }
+
   WlSessionLock {
     id: sessionLock
 
@@ -378,6 +469,9 @@ Item {
         failureMessage: root.failureMessage
         lockoutMessage: root.lockoutMessage
         failedAttempts: root.failedAttempts
+        faceState: root.faceState
+        faceLive: root.faceLive
+        faceAvailable: root.faceAvailable
         inputEnabled: root.lockRequested && !root.lockedOut
         loadBackground: root.locked
         passwordText: root.enteredPassword
@@ -389,7 +483,11 @@ Item {
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
-        onWakeRequested: root.runWake()
+        onWakeRequested: {
+          root.runWake()
+          root.faceWake()
+        }
+        onFaceRequested: root.startFace()
         onPowerActionRequested: function(action) { root.requestPowerAction(action) }
       }
 
@@ -417,6 +515,9 @@ Item {
       authenticatingPassword: false
       failureMessage: ""
       failedAttempts: 0
+      faceState: "idle"
+      faceLive: ""
+      faceAvailable: root.faceConfigured
       inputEnabled: false
       loadBackground: root.previewVisible
       passwordText: ""
@@ -447,8 +548,10 @@ Item {
       root.pendingPassword = ""
 
       if (!root.lockRequested) return
-      if (result === PamResult.Success) root.finishUnlock()
-      else root.handlePasswordFailure()
+      if (result === PamResult.Success) {
+        if (!faceResetProc.running) faceResetProc.running = true
+        root.finishUnlock()
+      } else root.handlePasswordFailure()
     }
 
     onError: function(error) {
@@ -468,6 +571,98 @@ Item {
     onError: function(error) {
       root.fingerprintAuthenticating = false
       if (root.lockRequested && root.fingerprintConfigured) fingerprintRetryTimer.restart()
+    }
+  }
+
+  PamContext {
+    id: facePam
+    config: "omafaze-lock"
+    user: root.userName
+
+    onCompleted: function(result) {
+      root.handleFaceFinished(result)
+    }
+
+    onError: function(error) {
+      root.handleFaceFinished(PamResult.Error)
+    }
+  }
+
+  // Let the check mark finish drawing before the lock surface goes away.
+  Timer {
+    id: faceSuccessTimer
+    interval: 420
+    repeat: false
+    onTriggered: if (root.lockRequested) root.finishUnlock()
+  }
+
+  Timer {
+    id: faceIdleTimer
+    interval: 1100
+    repeat: false
+    onTriggered: if (root.faceState === "failure") root.faceState = "idle"
+  }
+
+  // Opening the lid wakes the machine while the lock is up. A suspend shows
+  // up as a jump in wall-clock time between ticks; scan right away then.
+  Timer {
+    id: faceResumeWatch
+    interval: 2000
+    repeat: true
+    running: root.lockRequested && root.faceAvailable
+    property double lastTick: 0
+    onRunningChanged: lastTick = Date.now()
+    onTriggered: {
+      var now = Date.now()
+      var resumed = lastTick > 0 && now - lastTick > interval + 4000
+      lastTick = now
+      if (resumed) root.startFace()
+    }
+  }
+
+  FileView {
+    id: faceStatusFile
+    path: "/run/omafaze/status"
+    blockLoading: true
+    printErrors: false
+  }
+
+  // The camera's head-turn check asks for moves while it scans. Only fixed
+  // turn states from this file are forwarded to the view.
+  FileView {
+    path: "/run/omafaze/status"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var status = JSON.parse(String(text() || "{}"))
+        var state = String(status.state || "")
+        root.faceLive = status.service === "lock" && state.indexOf("turn-") === 0 ? state : ""
+      } catch (e) {
+        root.faceLive = ""
+      }
+    }
+  }
+
+  // After a password unlock, earlier rejected scans no longer count. Omafaze
+  // owns its own face lockout; this only clears its display state.
+  Process {
+    id: faceResetProc
+    command: ["bash", "-c", "[[ -x /usr/bin/omafaze ]] && /usr/bin/omafaze reset"]
+  }
+
+  Process {
+    id: faceCheckProc
+    command: ["bash", "-c", "[[ -f /etc/pam.d/omafaze-lock ]] && [[ -x /usr/bin/omafaze ]] && /usr/bin/omafaze ready lock && echo yes || echo no"]
+    stdout: StdioCollector { id: faceCheckStdout; waitForEnd: true }
+    onExited: {
+      var available = String(faceCheckStdout.text || "").trim() === "yes"
+      root.faceConfigured = available
+      if (!available) {
+        root.faceLive = ""
+        if (facePam.active) facePam.abort()
+      }
     }
   }
 
@@ -555,12 +750,13 @@ Item {
     onFileChanged: reload()
   }
 
+  // The signed Omafaze package installs this PAM stack during setup.
   FileView {
-    path: "/etc/pam.d/omarchy-lock-face"
+    path: "/etc/pam.d/omafaze-lock"
     watchChanges: true
     printErrors: false
-    onLoaded: root.faceConfigured = true
-    onLoadFailed: root.faceConfigured = false
+    onLoaded: root.refreshFaceStatus()
+    onLoadFailed: root.refreshFaceStatus()
     onFileChanged: reload()
   }
 
@@ -742,6 +938,7 @@ Item {
     refreshViewSettings()
     refreshBackground()
     refreshFingerprintStatus()
+    refreshFaceStatus()
     checkStrandedLock()
   }
 
@@ -768,6 +965,10 @@ Item {
         realScreens: root.realScreenCount(),
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,
+        face: root.faceConfigured,
+        faceAvailable: root.faceAvailable,
+        faceState: root.faceState,
+        faceFailures: root.faceFailures,
         authenticating: root.authenticating,
         previewVisible: root.previewVisible,
         lastEvent: root.lastEvent,
@@ -778,6 +979,7 @@ Item {
     function preview(): string {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      root.refreshFaceStatus()
       root.previewVisible = true
       return "ok"
     }

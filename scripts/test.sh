@@ -7,7 +7,7 @@ omarchy_path="${OMARCHY_PATH:-/usr/share/omarchy}"
 qml_test_runner="/usr/lib/qt6/bin/qmltestrunner"
 
 omarchy plugin validate "$root"
-qmllint -I "$omarchy_path/shell" "$root/Service.qml" "$root/LockView.qml" "$root/OrbitalClock.qml"
+qmllint -I "$omarchy_path/shell" "$root/Service.qml" "$root/LockView.qml" "$root/OrbitalClock.qml" "$root/FaceGlyph.qml"
 env -u DISPLAY -u WAYLAND_DISPLAY \
   QT_QPA_PLATFORM=offscreen \
   QT_QPA_PLATFORMTHEME= \

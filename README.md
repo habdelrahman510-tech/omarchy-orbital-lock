@@ -11,6 +11,16 @@ replaces only the presentation layer.
 When an enrolled fingerprint reader is available, the password pill shows a
 fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 
+With Omafaze installed and enrolled for lock, the pill's left slot instead shows
+Omafaze's pixel face glyph. It scans on pointer movement, typing, lid resume, or
+a click on the glyph, and shows short head-turn and attention hints above the
+pill while the camera is working. Face authentication uses the separate
+`omafaze-lock` PAM stack and unlocks through Orbital Lock's own success path.
+The password field and `Ctrl+E` are unchanged, and face failures never feed the
+password lockout — Omafaze owns its own face lockout. If both face and
+fingerprint are configured, face takes the glyph slot and the fingerprint
+affordance stays in the hint text.
+
 Typing gives the pill a slow spring rebound and a soft caret bloom. At the same
 instant the comet glows and emits an expanding halo without ever leaving its
 exact time position. Submitting sweeps the glass and ramps the rings until
@@ -48,6 +58,14 @@ omarchy plugin disable dumidu.orbital-lock
 omarchy plugin remove dumidu.orbital-lock
 ```
 
+### Optional face unlock
+
+Install Omafaze's signed Arch package, then run `omafaze setup` and
+`omafaze enroll`. **Keep `dumidu.orbital-lock` as the active lock plugin.** Do
+not enable `io.github.palprateek.omafaze` as a lock plugin: Omafaze's own plugin
+would replace Orbital Lock's presentation with its settings and enrollment UI.
+Orbital Lock only uses Omafaze's face scan plumbing and the vendored glyph.
+
 ## Preview
 
 Preview while the desktop is unlocked:
@@ -57,7 +75,8 @@ omarchy-shell lock preview
 ```
 
 Click anywhere to close the preview. The preview simulates the fingerprint scan
-animation, but authentication, password submission, and power actions remain
+animation and shows the face glyph when Omafaze is configured, but
+authentication, face scans, password submission, and power actions remain
 disabled. Do not edit or update lock-plugin QML while the session is actually
 locked.
 
@@ -118,5 +137,6 @@ reviewed baseline documented in `UPSTREAM.md`.
 
 ## License
 
-MIT. Omarchy portions retain their upstream MIT terms. See `LICENSE` and
+MIT. Omarchy portions retain their upstream MIT terms. The vendored Omafaze
+`FaceGlyph.qml` carries its own MIT attribution. See `LICENSE`, `NOTICE`, and
 `UPSTREAM.md`.

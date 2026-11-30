@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 — 2026-11-30
+
+- Added optional face unlock through Omafaze's separate `omafaze-lock` PAM
+  route. When configured, its pixel glyph takes the pill's left slot and a
+  click, key, pointer movement, or lid resume starts a scan.
+- Added short scan, attention, and head-turn hints above the pill. The idle
+  hint remains exactly `Waiting For you, Master`.
+- Face success lets the check mark draw before unlocking through Orbital Lock's
+  own success path. Face failure reuses the comet inhale and stays separate
+  from the escalating password lockout; Omafaze owns its own face lockout.
+- Vendored Omafaze's MIT-licensed `FaceGlyph.qml` with attribution in `NOTICE`.
+  Its settings, enrollment, SDDM, sudo, polkit, and password routing are not
+  imported.
+
 ## 0.4.12 — 2026-11-29
 
 - Added an escalating lock-screen lockout for wrong passwords. Five failures

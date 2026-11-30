@@ -5,6 +5,7 @@ import Quickshell.Services.Mpris
 import qs.Commons
 import "ClockMath.js" as ClockMath
 import "Media.js" as Media
+import "FaceState.js" as FaceState
 
 Item {
   id: root
@@ -14,6 +15,9 @@ Item {
   property bool fingerprintConfigured: false
   property bool fido2Configured: false
   property bool faceConfigured: false
+  property string faceState: "idle"
+  property string faceLive: ""
+  property bool faceAvailable: false
   property bool fingerprintAuthenticating: false
   property bool authenticatingPassword: false
   property string failureMessage: ""
@@ -59,7 +63,10 @@ Item {
 
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0 || lockoutMessage.length > 0
+  readonly property bool faceIndicatorVisible: FaceState.indicatorVisible(faceAvailable, faceState)
+  readonly property bool fingerprintIndicatorVisible: fingerprintConfigured && !faceIndicatorVisible
   readonly property bool fingerprintReading: fingerprintConfigured && fingerprintAuthenticating && !authenticatingPassword
+  readonly property bool faceHintVisible: FaceState.hintVisible(faceState, faceLive)
 
   // Glass pill. A restrained sheen lives inside the pill's own radius; it does
   // not sample the wallpaper or shift its colour.
@@ -94,6 +101,7 @@ Item {
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
+  signal faceRequested()
   signal powerActionRequested(string action)
 
   function alphaColor(colorValue, opacity) {
@@ -208,6 +216,17 @@ Item {
   }
   onLockoutMessageChanged: {
     if (lockoutMessage.length > 0) passwordRevealed = false
+  }
+  // A rejected face uses the same inward comet inhale as a wrong key, without
+  // touching the password failure counter or its lockout.
+  onFaceStateChanged: {
+    if (faceState === "failure") {
+      failureShake.restart()
+      failurePulseToken += 1
+      authCoastEnabled = false
+    } else if (faceState === "success" || (faceState === "idle" && failureMessage.length === 0)) {
+      authCoastEnabled = true
+    }
   }
   Component.onCompleted: {
     syncPasswordText()
@@ -480,7 +499,20 @@ Item {
 
       Text {
         width: parent.width
-        visible: root.fingerprintConfigured
+        visible: root.faceHintVisible
+        text: FaceState.hint(root.faceState, root.faceLive)
+        textFormat: Text.PlainText
+        color: root.foreground
+        opacity: root.faceLive.length > 0 ? 1 : 0.7
+        font.family: Style.font.family
+        font.pixelSize: (root.faceLive.length > 0 ? 11 : 10) * root.uiScale
+        font.letterSpacing: 2 * root.uiScale
+        horizontalAlignment: Text.AlignRight
+      }
+
+      Text {
+        width: parent.width
+        visible: root.fingerprintConfigured && !root.faceHintVisible
         text: root.authenticatingPassword
           ? "PASSWORD CHECK IN PROGRESS"
           : (root.fingerprintReading ? "SCANNING FINGERPRINT — OR TYPE YOUR KEY" : "TOUCH SENSOR OR TYPE YOUR KEY")
@@ -663,7 +695,7 @@ Item {
           id: passwordInput
           property int lastTextLength: 0
           anchors.fill: parent
-          anchors.leftMargin: (root.fingerprintConfigured ? 82 : 28) * root.uiScale
+          anchors.leftMargin: (root.faceIndicatorVisible || root.fingerprintIndicatorVisible ? 82 : 28) * root.uiScale
           anchors.rightMargin: root.passwordRightInset
           horizontalAlignment: TextInput.AlignRight
           verticalAlignment: TextInput.AlignVCenter
@@ -726,6 +758,38 @@ Item {
           }
         }
 
+        // Omafaze's face mark takes the fingerprint slot when configured.
+        // Clicking it asks for another scan; it never routes a password.
+        Item {
+          id: faceIndicator
+          objectName: "faceIndicator"
+          anchors.left: parent.left
+          anchors.leftMargin: 18 * root.uiScale
+          anchors.verticalCenter: parent.verticalCenter
+          width: 44 * root.uiScale
+          height: width
+          visible: root.faceIndicatorVisible
+
+          FaceGlyph {
+            anchors.fill: parent
+            mode: root.faceState
+            opacity: root.faceState === "idle" ? 0.6 : 1
+            color: root.foreground
+            successColor: Color.lock.borderActive
+            errorColor: Color.lock.textError
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              root.wakeRequested()
+              root.faceRequested()
+            }
+          }
+        }
+
         Item {
           id: fingerprintIndicator
           objectName: "fingerprintIndicator"
@@ -734,7 +798,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           width: 42 * root.uiScale
           height: width
-          visible: root.fingerprintConfigured
+          visible: root.fingerprintIndicatorVisible
           property real scanPhase: 0
 
           Rectangle {

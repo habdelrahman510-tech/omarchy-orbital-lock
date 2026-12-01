@@ -38,6 +38,7 @@ Item {
   property string faceLive: ""
   property int faceFailures: 0
   property bool unlocking: false
+  property bool unlockFadeRequested: false
   property double faceStartedAt: 0
   property double faceEndedAt: 0
   readonly property bool faceAvailable: faceConfigured
@@ -240,6 +241,7 @@ Item {
     faceIdleTimer.stop()
     unlockSafetyTimer.stop()
     unlocking = false
+    unlockFadeRequested = false
     if (facePam.active) facePam.abort()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
@@ -273,12 +275,12 @@ Item {
     // Hold the session lock while the surface fades out. The real unlock only
     // happens once the animation reports done (or the safety timer fires).
     unlocking = true
-    if (lockView && lockView.reveal > 0) {
-      unlockSafetyTimer.restart()
-      lockView.playExit()
-      return
-    }
-    finalizeUnlock()
+    // The lock surface lives in its own component scope, so the fade is
+    // requested through a property and answered by the view's exitFinished
+    // signal. Nothing here may throw: unlocking would stay latched and the
+    // session could never be released again.
+    unlockSafetyTimer.restart()
+    unlockFadeRequested = true
   }
 
   function finalizeUnlock() {
@@ -484,6 +486,7 @@ Item {
         id: lockView
         anchors.fill: parent
         active: sessionLock.locked
+        exiting: root.unlockFadeRequested
         wallpaperUrl: root.wallpaperUrl
         passwordPamConfigured: root.passwordPamConfigured
         fingerprintConfigured: root.fingerprintConfigured

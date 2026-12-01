@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.3 — 2026-12-01
+
+- Fixed a lockout where a correct password or face match never released the
+  session. The unlock fade referenced the lock view through an id outside its
+  component scope, so the request threw before the release ran and left the
+  unlock guard latched for the rest of the lock. The fade is now requested
+  through a property and answered by the view's exit signal, with the safety
+  timer still releasing the session if that signal never arrives.
+
 ## 0.5.2 — 2026-12-01
 
 - Fixed a blank lock screen when locking with `Super+L`. The session-lock

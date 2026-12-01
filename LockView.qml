@@ -31,6 +31,10 @@ Item {
   property bool previewMode: false
   property bool sessionSecure: false
   property bool active: false
+  // Set by the service to request the fade-out. The surface answers with
+  // exitFinished once the reveal animation settles.
+  property bool exiting: false
+  onExitingChanged: if (exiting) playExit()
   property bool powerActionRunning: false
   property string powerFailureMessage: ""
   property var currentTime: new Date()

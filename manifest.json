@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dumidu.orbital-lock",
   "name": "Orbital Lock",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "author": "Dumidu",
   "description": "A theme-aware orbital lock screen with native PAM, fingerprint, and optional Omafaze face unlock.",
   "kinds": [

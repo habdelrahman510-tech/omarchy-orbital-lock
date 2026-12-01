@@ -37,7 +37,7 @@ Item {
   property string faceState: "idle"
   property string faceLive: ""
   property int faceFailures: 0
-  property double faceLockedAt: 0
+  property bool unlocking: false
   property double faceStartedAt: 0
   property double faceEndedAt: 0
   readonly property bool faceAvailable: faceConfigured
@@ -64,6 +64,11 @@ Item {
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating || faceAuthenticating
+
+  // If Omafaze becomes ready while the lock is already up, scan at once.
+  onFaceConfiguredChanged: {
+    if (faceConfigured && lockRequested && sessionLock.secure) faceWake(true)
+  }
 
   function refreshViewSettings() {
     var entry = {}
@@ -231,9 +236,10 @@ Item {
     faceState = "idle"
     faceLive = ""
     faceFailures = 0
-    faceLockedAt = 0
     faceSuccessTimer.stop()
     faceIdleTimer.stop()
+    unlockSafetyTimer.stop()
+    unlocking = false
     if (facePam.active) facePam.abort()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
@@ -247,7 +253,6 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
-    faceLockedAt = Date.now()
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -263,6 +268,24 @@ Item {
 
   function finishUnlock() {
     if (!root.locked && !lockRequested) return
+    if (unlocking) return
+
+    // Hold the session lock while the surface fades out. The real unlock only
+    // happens once the animation reports done (or the safety timer fires).
+    unlocking = true
+    if (lockView && lockView.reveal > 0) {
+      unlockSafetyTimer.restart()
+      lockView.playExit()
+      return
+    }
+    finalizeUnlock()
+  }
+
+  function finalizeUnlock() {
+    if (!root.locked && !lockRequested) {
+      unlocking = false
+      return
+    }
 
     lockRequested = false
     pendingSessionLock = false
@@ -349,21 +372,19 @@ Item {
     if (!faceCheckProc.running) faceCheckProc.running = true
   }
 
-  // Pointer movement, typing, or a click on the glyph starts a scan. A lock
-  // just asked for stays locked while you are still sitting there, so the
-  // first moments after locking are ignored.
-  function faceWake() {
+  // The lock screen starts a scan the moment it becomes secure. Pointer
+  // movement, typing, and a glyph click can ask again, but a recent scan gets
+  // a short cooldown so a burst of input cannot stack PAM attempts.
+  function faceWake(force) {
     if (!lockRequested || !sessionLock.secure || !faceAvailable) return
-    if (facePam.active || faceAuthenticating || faceState === "success") return
-    var now = Date.now()
-    if (now - faceLockedAt < 1500) return
-    if (now - faceEndedAt < 1200) return
+    if (unlocking || facePam.active || faceAuthenticating || faceState === "success") return
+    if (!force && Date.now() - faceEndedAt < 1200) return
     startFace()
   }
 
   function startFace() {
     if (!lockRequested || !sessionLock.secure || !faceAvailable) return
-    if (facePam.active || faceAuthenticating || faceState === "success") return
+    if (unlocking || facePam.active || faceAuthenticating || faceState === "success") return
     faceIdleTimer.stop()
     faceLive = ""
     faceStartedAt = Date.now()
@@ -430,6 +451,8 @@ Item {
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.startFingerprint()
+        lockView.playEnter()
+        root.faceWake(true)
       }
     }
 
@@ -454,7 +477,9 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
-      color: Color.background
+      // LockView paints the background itself, so the crossfade can reveal
+      // the session beneath during the last moments of the exit animation.
+      color: "transparent"
 
       LockView {
         id: lockView
@@ -485,9 +510,10 @@ Item {
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: {
           root.runWake()
-          root.faceWake()
+          root.faceWake(false)
         }
         onFaceRequested: root.startFace()
+        onExitFinished: root.finalizeUnlock()
         onPowerActionRequested: function(action) { root.requestPowerAction(action) }
       }
 
@@ -505,6 +531,7 @@ Item {
     exclusionMode: ExclusionMode.Ignore
 
     LockView {
+      id: previewView
       anchors.fill: parent
       wallpaperUrl: root.wallpaperUrl
       passwordPamConfigured: true
@@ -526,12 +553,13 @@ Item {
       sessionSecure: false
       powerActionRunning: false
       powerFailureMessage: ""
+      onExitFinished: root.previewVisible = false
     }
 
     MouseArea {
       anchors.fill: parent
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onClicked: root.previewVisible = false
+      onClicked: previewView.playExit()
     }
   }
 
@@ -588,12 +616,20 @@ Item {
     }
   }
 
-  // Let the check mark finish drawing before the lock surface goes away.
+  // Let the full success mark and its settle finish before unlocking.
   Timer {
     id: faceSuccessTimer
-    interval: 420
+    interval: 2400
     repeat: false
     onTriggered: if (root.lockRequested) root.finishUnlock()
+  }
+
+  // Safety net if the surface is torn down before its exit animation reports.
+  Timer {
+    id: unlockSafetyTimer
+    interval: 700
+    repeat: false
+    onTriggered: if (root.unlocking) root.finalizeUnlock()
   }
 
   Timer {
@@ -981,11 +1017,12 @@ Item {
       root.refreshFingerprintStatus()
       root.refreshFaceStatus()
       root.previewVisible = true
+      previewView.playEnter()
       return "ok"
     }
 
     function hidePreview(): string {
-      root.previewVisible = false
+      if (root.previewVisible) previewView.playExit()
       return "ok"
     }
   }

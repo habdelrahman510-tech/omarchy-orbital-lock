@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1 — 2026-12-01
+
+- Face scanning now begins the moment the lock surface becomes secure, instead
+  of waiting for pointer or keyboard activity. Pointer movement, typing, lid
+  resume, and glyph clicks still request a rescan with a short cooldown.
+- A successful face match plays the full pixel check-mark and settle animation
+  for about 2.4 seconds before the unlock completes.
+- The lock surface crossfades in on lock and out on unlock with a subtle scale.
+  The session lock stays held until the exit animation finishes, so the desktop
+  is never revealed early.
+
 ## 0.5.0 — 2026-11-30
 
 - Added optional face unlock through Omafaze's separate `omafaze-lock` PAM

@@ -12,9 +12,11 @@ When an enrolled fingerprint reader is available, the password pill shows a
 fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 
 With Omafaze installed and enrolled for lock, the pill's left slot instead shows
-Omafaze's pixel face glyph. It scans on pointer movement, typing, lid resume, or
-a click on the glyph, and shows short head-turn and attention hints above the
-pill while the camera is working. Face authentication uses the separate
+Omafaze's pixel face glyph. A scan starts as soon as the lock surface is secure;
+pointer movement, typing, lid resume, or a click on the glyph can request another
+scan. Short head-turn and attention hints appear above the pill while the camera
+is working, and a match plays the full check-mark settle for about 2.4 seconds
+before unlocking. Face authentication uses the separate
 `omafaze-lock` PAM stack and unlocks through Orbital Lock's own success path.
 The password field and `Ctrl+E` are unchanged, and face failures never feed the
 password lockout — Omafaze owns its own face lockout. If both face and
@@ -27,7 +29,9 @@ exact time position. Submitting sweeps the glass and ramps the rings until
 authentication settles. A wrong password keeps the pill shake and error border,
 but the rings hold still: the comet's halo contracts back into it while the
 comet brightens, then fades. These effects are always on; `reducedMotion`
-remains a legacy config key but no longer changes the presentation.
+remains a legacy config key but no longer changes the presentation. The lock
+surface itself fades and scales in on lock and out on unlock; the session lock
+stays held until the exit fade completes.
 
 Five wrong passwords trigger a five-minute lockout that blocks password and
 fingerprint input. Every further group of five wrong attempts adds five minutes
@@ -74,11 +78,11 @@ Preview while the desktop is unlocked:
 omarchy-shell lock preview
 ```
 
-Click anywhere to close the preview. The preview simulates the fingerprint scan
-animation and shows the face glyph when Omafaze is configured, but
-authentication, face scans, password submission, and power actions remain
-disabled. Do not edit or update lock-plugin QML while the session is actually
-locked.
+Click anywhere to close the preview; it fades out with the same crossfade as the
+real lock surface. The preview simulates the fingerprint scan animation and shows
+the face glyph when Omafaze is configured, but authentication, face scans,
+password submission, and power actions remain disabled. Do not edit or update
+lock-plugin QML while the session is actually locked.
 
 ## Settings
 

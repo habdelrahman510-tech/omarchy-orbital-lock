@@ -35,6 +35,12 @@ Item {
   property var currentTime: new Date()
   property string pendingPowerAction: ""
 
+  // Surface crossfade. Service drives reveal so the session lock stays up until
+  // the fade-out has actually finished.
+  property real reveal: 0
+  opacity: reveal
+  scale: 0.985 + 0.015 * reveal
+
   // Input feedback tokens. The orbit reads these; the pill owns the timing.
   // These animations are intentionally always on: reducedMotion is legacy.
   property int inputPulseToken: 0
@@ -103,6 +109,18 @@ Item {
   signal wakeRequested()
   signal faceRequested()
   signal powerActionRequested(string action)
+  signal exitFinished()
+
+  function playEnter() {
+    exitAnimation.stop()
+    enterAnimation.restart()
+  }
+
+  function playExit() {
+    if (exitAnimation.running) return
+    enterAnimation.stop()
+    exitAnimation.restart()
+  }
 
   function alphaColor(colorValue, opacity) {
     return Qt.rgba(colorValue.r, colorValue.g, colorValue.b, opacity)
@@ -254,6 +272,17 @@ Item {
     interval: 5000
     repeat: false
     onTriggered: root.pendingPowerAction = ""
+  }
+
+  ParallelAnimation {
+    id: enterAnimation
+    NumberAnimation { target: root; property: "reveal"; to: 1; duration: 320; easing.type: Easing.OutCubic }
+  }
+
+  ParallelAnimation {
+    id: exitAnimation
+    NumberAnimation { target: root; property: "reveal"; to: 0; duration: 260; easing.type: Easing.InCubic }
+    onFinished: root.exitFinished()
   }
 
   Rectangle {

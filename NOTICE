@@ -5,6 +5,7 @@ Source: https://github.com/palprateek/omafaze/blob/main/integration/assets/plugi
 Project: Omafaze by Prateek, based on omaFace by L0adn9
 License: MIT License
 Copyright (c) 2026 L0adn9
+Modifications: success animation timing and settle glow extended locally.
 
 MIT License
 

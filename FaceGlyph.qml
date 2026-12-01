@@ -28,6 +28,7 @@ Item {
   property real shake: 0
   property real failMix: 0
   property real glitch: 0
+  property real successGlow: 0
 
   implicitWidth: 64
   implicitHeight: 64
@@ -49,8 +50,9 @@ Item {
   function applyState() {
     breathe.stop()
     sweep.stop()
+    successSequence.stop()
     if (mode === "scanning") {
-      checkIn.stop()
+      successGlow = 0
       faceAlpha = 1
       checkProgress = 0
       failMix = 0
@@ -59,16 +61,19 @@ Item {
     } else if (mode === "success") {
       bracketReset.start()
       scanFade.start()
-      checkIn.restart()
+      successGlow = 0
+      successSequence.restart()
     } else if (mode === "failure") {
       bracketReset.start()
       scanFade.start()
+      successGlow = 0
       faceAlpha = 1
       checkProgress = 0
       headShake.restart()
     } else {
       bracketReset.start()
       scanFade.start()
+      successGlow = 0
       faceAlpha = 1
       checkProgress = 0
       failMix = 0
@@ -93,10 +98,14 @@ Item {
   NumberAnimation { id: bracketReset; target: root; property: "bracketInset"; to: 0; duration: 180; easing.type: Easing.OutQuad }
   NumberAnimation { id: scanFade; target: root; property: "scanAlpha"; to: 0; duration: 160 }
 
+  // Draw the check mark, then let it settle. This runs for about 2.2 s,
+  // matching the delay before Service finalises the unlock.
   SequentialAnimation {
-    id: checkIn
-    NumberAnimation { target: root; property: "faceAlpha"; to: 0; duration: 150; easing.type: Easing.OutQuad }
-    NumberAnimation { target: root; property: "checkProgress"; from: 0; to: 1; duration: 320; easing.type: Easing.Linear }
+    id: successSequence
+    NumberAnimation { target: root; property: "faceAlpha"; to: 0; duration: 180; easing.type: Easing.OutQuad }
+    NumberAnimation { target: root; property: "checkProgress"; from: 0; to: 1; duration: 820; easing.type: Easing.Linear }
+    NumberAnimation { target: root; property: "successGlow"; to: 1; duration: 600; easing.type: Easing.InOutSine }
+    NumberAnimation { target: root; property: "successGlow"; to: 0.55; duration: 600; easing.type: Easing.InOutSine }
   }
 
   SequentialAnimation {
@@ -120,6 +129,7 @@ Item {
   onCheckProgressChanged: canvas.requestPaint()
   onFailMixChanged: canvas.requestPaint()
   onGlitchChanged: canvas.requestPaint()
+  onSuccessGlowChanged: canvas.requestPaint()
   onColorChanged: canvas.requestPaint()
   onWidthChanged: canvas.requestPaint()
   onHeightChanged: canvas.requestPaint()
@@ -159,14 +169,17 @@ Item {
       ctx.moveTo(far - len, i); ctx.lineTo(far - r, i); ctx.quadraticCurveTo(far, i, far, i + r); ctx.lineTo(far, i + len)
       ctx.moveTo(far, far - len); ctx.lineTo(far, far - r); ctx.quadraticCurveTo(far, far, far - r, far); ctx.lineTo(far - len, far)
       ctx.moveTo(i + len, far); ctx.lineTo(i + r, far); ctx.quadraticCurveTo(i, far, i, far - r); ctx.lineTo(i, far - len)
+      ctx.globalAlpha = success ? 0.82 + 0.18 * root.successGlow : 1
       ctx.stroke()
+      ctx.globalAlpha = 1
 
       // The 9 x 9 pixel grid between the brackets.
       var origin = 22.6, pitch = 6.2, size = 5.1
       function cell(row, col, alpha, colour) {
         if (alpha <= 0) return
         var dx = root.glitch > 0 && (row % 3 === 1) ? (row % 2 ? 3 : -3) : 0
-        ctx.globalAlpha = Math.min(1, alpha)
+        var settle = success ? 0.85 + 0.15 * root.successGlow : 1
+        ctx.globalAlpha = Math.min(1, alpha) * settle
         ctx.fillStyle = colour
         ctx.fillRect(origin + col * pitch + dx, origin + row * pitch, size, size)
       }

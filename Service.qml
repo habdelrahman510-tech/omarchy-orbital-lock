@@ -451,7 +451,6 @@ Item {
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.startFingerprint()
-        lockView.playEnter()
         root.faceWake(true)
       }
     }
@@ -477,13 +476,14 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
-      // LockView paints the background itself, so the crossfade can reveal
-      // the session beneath during the last moments of the exit animation.
-      color: "transparent"
+      // Keep the surface opaque so a stalled fade can never leave a blank
+      // screen; the view fades over this background instead.
+      color: Color.background
 
       LockView {
         id: lockView
         anchors.fill: parent
+        active: sessionLock.locked
         wallpaperUrl: root.wallpaperUrl
         passwordPamConfigured: root.passwordPamConfigured
         fingerprintConfigured: root.fingerprintConfigured

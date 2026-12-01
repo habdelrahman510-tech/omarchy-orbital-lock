@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 — 2026-12-01
+
+- Fixed a blank lock screen when locking with `Super+L`. The session-lock
+  surface is opaque again and the crossfade is driven by its secure state, with
+  a creation-time fallback, so the lock view cannot stay at zero opacity.
+
 ## 0.5.1 — 2026-12-01
 
 - Face scanning now begins the moment the lock surface becomes secure, instead

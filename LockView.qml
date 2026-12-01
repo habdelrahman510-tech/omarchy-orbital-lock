@@ -30,6 +30,7 @@ Item {
   property var settings: ({})
   property bool previewMode: false
   property bool sessionSecure: false
+  property bool active: false
   property bool powerActionRunning: false
   property string powerFailureMessage: ""
   property var currentTime: new Date()
@@ -246,8 +247,20 @@ Item {
       authCoastEnabled = true
     }
   }
+  // The surface can become active before this component finishes loading, so
+  // bind the fade to it and also check it once we exist.
+  onActiveChanged: {
+    if (active) {
+      if (enterAnimation) playEnter()
+    } else {
+      if (enterAnimation) enterAnimation.stop()
+      if (exitAnimation) exitAnimation.stop()
+      reveal = 0
+    }
+  }
   Component.onCompleted: {
     syncPasswordText()
+    if (active) playEnter()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
 

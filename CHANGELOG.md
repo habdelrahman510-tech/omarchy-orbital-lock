@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0 — 2026-12-05
+
+- Omafaze is now a feature inside Orbital Lock instead of a neighbour. The
+  plugin speaks to the local broker on `/run/omafaze.sock` itself
+  (`VERIFY <user> omafaze-lock`) and reads enrolled appearances with `META`.
+  The `omafaze-lock` PAM route, the `omafaze` CLI availability probe, the
+  status-file reader, and the `omafaze reset` wrapper are gone, so package
+  updates and `omafaze doctor` have nothing in the lock path to reconfigure.
+- A face match still clears the broker's own lockout; a password unlock sends
+  `RESET` over the same socket. Face failures remain separate from the
+  escalating password lockout.
+- The post-update hook no longer runs `omafaze doctor --after-update`. That
+  doctor scored this lock-only setup as broken and switched the session back to
+  `omarchy.lock`, silently disabling Orbital Lock.
+- Fixed a repeated `position of null` warning in the media position ticker.
+
 ## 0.5.3 — 2026-12-01
 
 - Fixed a lockout where a correct password or face match never released the

@@ -39,7 +39,6 @@ Item {
   property int faceFailures: 0
   property bool unlocking: false
   property bool unlockFadeRequested: false
-  property double faceStartedAt: 0
   property double faceEndedAt: 0
   readonly property bool faceAvailable: faceConfigured
   property bool previewVisible: false
@@ -242,7 +241,7 @@ Item {
     unlockSafetyTimer.stop()
     unlocking = false
     unlockFadeRequested = false
-    if (facePam.active) facePam.abort()
+    if (faceEngine.busy) faceEngine.abortScan()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -371,72 +370,72 @@ Item {
   }
 
   function refreshFaceStatus() {
-    if (!faceCheckProc.running) faceCheckProc.running = true
+    if (!faceEngine.busy) faceEngine.probe()
   }
 
   // The lock screen starts a scan the moment it becomes secure. Pointer
   // movement, typing, and a glyph click can ask again, but a recent scan gets
-  // a short cooldown so a burst of input cannot stack PAM attempts.
+  // a short cooldown so a burst of input cannot stack requests.
   function faceWake(force) {
     if (!lockRequested || !sessionLock.secure || !faceAvailable) return
-    if (unlocking || facePam.active || faceAuthenticating || faceState === "success") return
+    if (unlocking || faceEngine.busy || faceState === "success") return
     if (!force && Date.now() - faceEndedAt < 1200) return
     startFace()
   }
 
   function startFace() {
     if (!lockRequested || !sessionLock.secure || !faceAvailable) return
-    if (unlocking || facePam.active || faceAuthenticating || faceState === "success") return
+    if (unlocking || faceEngine.busy || faceState === "success") return
     faceIdleTimer.stop()
     faceLive = ""
-    faceStartedAt = Date.now()
     faceAuthenticating = true
     faceState = "scanning"
-    if (!facePam.start()) {
-      faceAuthenticating = false
-      faceState = "idle"
-      faceEndedAt = Date.now()
+    faceEngine.scan()
+  }
+
+  // Live guidance from the broker. Scores, frames and liveness tokens are
+  // diagnostics; only these fixed tokens change what the lock shows.
+  function handleFaceStatus(token) {
+    if (!faceAuthenticating) return
+
+    if (token === "scanning") {
+      faceState = "scanning"
+      faceLive = ""
+    } else if (token === "attention") {
+      faceState = "attention"
+      faceLive = ""
+    } else if (token === "turn-left" || token === "turn-right") {
+      faceState = "scanning"
+      faceLive = token
+    } else if (token === "turn-centre") {
+      faceLive = ""
     }
   }
 
-  // PAM says yes or no. The engine's status file distinguishes a real face
-  // mismatch from attention checks, head turns, and a camera that is absent.
-  function readFaceOutcome() {
-    faceStatusFile.reload()
-    try {
-      var status = JSON.parse(String(faceStatusFile.text() || "{}"))
-      if (status.service !== "lock") return ""
-      var at = Number(status.at) * 1000
-      if (!isFinite(at) || at < faceStartedAt - 2000) return ""
-
-      var raw = String(status.state || "")
-      if (raw === "failure" || raw === "fail") return "failure"
-      if (raw === "locked-out" || raw.indexOf("unavailable") === 0) return "unavailable"
-      if (raw === "attention") return "attention"
-    } catch (e) {}
-    return ""
-  }
-
-  function handleFaceFinished(result) {
+  // A face verdict stays separate from the escalating password lockout; the
+  // engine owns its own face lockout and clears it on a match.
+  function handleFaceVerdict(word) {
     faceAuthenticating = false
     faceEndedAt = Date.now()
     faceLive = ""
     if (!lockRequested) return
 
-    if (result === PamResult.Success) {
+    if (word === "ok") {
       faceState = "success"
       faceSuccessTimer.restart()
-      return
-    }
-
-    var outcome = readFaceOutcome()
-    if (outcome === "failure") {
+    } else if (word === "fail" || word === "step-up") {
       faceFailures += 1
       faceState = "failure"
       faceIdleTimer.restart()
-    } else if (outcome === "unavailable" || outcome === "attention") {
-      faceState = outcome
+    } else if (word === "attention") {
+      faceState = "attention"
+    } else if (word === "no-template" || word === "disabled") {
+      faceConfigured = false
+      faceState = "unavailable"
+    } else if (word === "locked-out" || word === "unavailable") {
+      faceState = "unavailable"
     } else {
+      // timeout, busy, cancelled, timeout-choose: nothing to accuse anyone of.
       faceState = "idle"
     }
   }
@@ -580,7 +579,9 @@ Item {
 
       if (!root.lockRequested) return
       if (result === PamResult.Success) {
-        if (!faceResetProc.running) faceResetProc.running = true
+        // Clear the engine's face lockout from the owning session, then
+        // release. No CLI, no PAM shim: the broker accepts RESET from us.
+        faceEngine.reset()
         root.finishUnlock()
       } else root.handlePasswordFailure()
     }
@@ -605,17 +606,21 @@ Item {
     }
   }
 
-  PamContext {
-    id: facePam
-    config: "omafaze-lock"
-    user: root.userName
+  // Omafaze is not a plugin here: this client is part of Orbital Lock and
+  // talks to the local broker directly. No PAM route, no CLI, no doctor.
+  FaceEngine {
+    id: faceEngine
+    userName: root.userName
 
-    onCompleted: function(result) {
-      root.handleFaceFinished(result)
-    }
-
-    onError: function(error) {
-      root.handleFaceFinished(PamResult.Error)
+    onStatusLine: function(token) { root.handleFaceStatus(token) }
+    onVerdict: function(word) { root.handleFaceVerdict(word) }
+    onProbed: function(available) {
+      root.faceConfigured = available
+      if (!available) {
+        root.faceLive = ""
+      } else if (root.lockRequested && sessionLock.secure) {
+        root.faceWake(true)
+      }
     }
   }
 
@@ -659,52 +664,8 @@ Item {
     }
   }
 
-  FileView {
-    id: faceStatusFile
-    path: "/run/omafaze/status"
-    blockLoading: true
-    printErrors: false
-  }
-
-  // The camera's head-turn check asks for moves while it scans. Only fixed
-  // turn states from this file are forwarded to the view.
-  FileView {
-    path: "/run/omafaze/status"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: {
-      try {
-        var status = JSON.parse(String(text() || "{}"))
-        var state = String(status.state || "")
-        root.faceLive = status.service === "lock" && state.indexOf("turn-") === 0 ? state : ""
-      } catch (e) {
-        root.faceLive = ""
-      }
-    }
-  }
-
-  // After a password unlock, earlier rejected scans no longer count. Omafaze
-  // owns its own face lockout; this only clears its display state.
-  Process {
-    id: faceResetProc
-    command: ["bash", "-c", "[[ -x /usr/bin/omafaze ]] && /usr/bin/omafaze reset"]
-  }
-
-  Process {
-    id: faceCheckProc
-    command: ["bash", "-c", "[[ -f /etc/pam.d/omafaze-lock ]] && [[ -x /usr/bin/omafaze ]] && /usr/bin/omafaze ready lock && echo yes || echo no"]
-    stdout: StdioCollector { id: faceCheckStdout; waitForEnd: true }
-    onExited: {
-      var available = String(faceCheckStdout.text || "").trim() === "yes"
-      root.faceConfigured = available
-      if (!available) {
-        root.faceLive = ""
-        if (facePam.active) facePam.abort()
-      }
-    }
-  }
-
+  // After a password unlock, earlier rejected scans no longer count. The
+  // engine owns its own face lockout; this clears it from the owning session.
   Timer {
     id: fingerprintRetryTimer
     interval: 250
@@ -789,15 +750,8 @@ Item {
     onFileChanged: reload()
   }
 
-  // The signed Omafaze package installs this PAM stack during setup.
-  FileView {
-    path: "/etc/pam.d/omafaze-lock"
-    watchChanges: true
-    printErrors: false
-    onLoaded: root.refreshFaceStatus()
-    onLoadFailed: root.refreshFaceStatus()
-    onFileChanged: reload()
-  }
+  // Face availability is answered by the engine itself over its socket, so
+  // there is no PAM file to watch and nothing external to keep in sync.
 
   Process {
     id: fingerprintCheckProc

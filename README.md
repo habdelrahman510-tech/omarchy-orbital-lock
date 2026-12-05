@@ -11,17 +11,18 @@ replaces only the presentation layer.
 When an enrolled fingerprint reader is available, the password pill shows a
 fingerprint icon with a scanning halo driven by the live fingerprint PAM state.
 
-With Omafaze installed and enrolled for lock, the pill's left slot instead shows
-Omafaze's pixel face glyph. A scan starts as soon as the lock surface is secure;
-pointer movement, typing, lid resume, or a click on the glyph can request another
-scan. Short head-turn and attention hints appear above the pill while the camera
-is working, and a match plays the full check-mark settle for about 2.4 seconds
-before unlocking. Face authentication uses the separate
-`omafaze-lock` PAM stack and unlocks through Orbital Lock's own success path.
-The password field and `Ctrl+E` are unchanged, and face failures never feed the
-password lockout — Omafaze owns its own face lockout. If both face and
-fingerprint are configured, face takes the glyph slot and the fingerprint
-affordance stays in the hint text.
+With Omafaze installed and enrolled, the pill's left slot instead shows Omafaze's
+pixel face glyph. Face unlock is built into Orbital Lock: the plugin speaks to
+Omafaze's local broker on `/run/omafaze.sock` directly, with no Omafaze plugin,
+PAM route, CLI wrapper, or settings UI in between. A scan starts as soon as the
+lock surface is secure; pointer movement, typing, lid resume, or a click on the
+glyph can request another scan. Short head-turn and attention hints appear above
+the pill while the camera is working, and a match plays the full check-mark
+settle for about 2.4 seconds before unlocking. The password field and `Ctrl+E`
+are unchanged, and face failures never feed the password lockout — the broker
+owns its own face lockout and clears it on a match. If both face and fingerprint
+are configured, face takes the glyph slot and the fingerprint affordance stays
+in the hint text.
 
 Typing gives the pill a slow spring rebound and a soft caret bloom. At the same
 instant the comet glows and emits an expanding halo without ever leaving its
@@ -62,13 +63,25 @@ omarchy plugin disable dumidu.orbital-lock
 omarchy plugin remove dumidu.orbital-lock
 ```
 
-### Optional face unlock
+### Face unlock (built in)
 
-Install Omafaze's signed Arch package, then run `omafaze setup` and
-`omafaze enroll`. **Keep `dumidu.orbital-lock` as the active lock plugin.** Do
-not enable `io.github.palprateek.omafaze` as a lock plugin: Omafaze's own plugin
-would replace Orbital Lock's presentation with its settings and enrollment UI.
-Orbital Lock only uses Omafaze's face scan plumbing and the vendored glyph.
+Orbital Lock contains the face client. Install Omafaze's signed Arch package and
+enrol once:
+
+```bash
+omafaze enroll
+```
+
+That is the only Omafaze command the lock needs. The plugin reads enrolled
+appearances and requests scans over the local broker socket, so there is nothing
+to toggle and no PAM stack to keep in sync.
+
+Do **not** run `omafaze setup`, `omafaze sync`, or enable
+`io.github.palprateek.omafaze`. Those install Omafaze's rival lock plugin and its
+post-update doctor, which re-enables `omarchy.lock` and disables Orbital Lock.
+If a future package update does that, the guarded
+`~/.config/omarchy/hooks/post-update.d/omafaze` hook reports it instead of
+running the destructive doctor.
 
 ## Preview
 

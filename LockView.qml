@@ -180,11 +180,12 @@ Item {
   }
 
   function syncMediaPosition() {
-    if (!root.mediaHasTimeline) {
+    var player = root.mediaPlayer
+    if (!player || !root.mediaHasTimeline) {
       root.mediaPosition = 0
       return
     }
-    var reported = Math.max(0, Number(mediaPlayer.position) || 0)
+    var reported = Math.max(0, Number(player.position) || 0)
     // Players may publish the next track's metadata before its zero position
     // lands; hold at zero briefly so a new song cannot inherit the old one's
     // progress.
@@ -195,7 +196,7 @@ Item {
       }
       root.awaitingTrackReset = false
     }
-    root.mediaPosition = Math.min(reported, Number(mediaPlayer.length))
+    root.mediaPosition = Math.min(reported, Number(player.length))
   }
 
   onMediaPlayerChanged: {
